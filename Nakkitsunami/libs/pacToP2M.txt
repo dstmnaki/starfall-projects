@@ -289,7 +289,7 @@ local function createHolo(entry)
         holo:setClip(clipIndex,true,clipPos * entry.size,clipDir,holo)
     end
     
-    pac2p2m.holos[entry.index] = holo
+    pac2p2m.holos[tostring(entry.index)] = holo
     pac2p2m.entities[tostring(entry.index)] = holo
     
     return holo
