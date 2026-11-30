@@ -1,0 +1,476 @@
+--@name Nakkitsunami/libs/pacToP2M.txt
+--@author Nakkitsunami
+--@server
+pac2p2m = pac2p2m or {}
+
+-- 1/fps or 1/iterations per second
+-- how many times the sorter and p2m builder run per second
+local loader_rate = 1/60
+
+-- for setting up the data tables only, p2m building happens 1 at a time
+local burst_rate = 10
+
+-- put broken model paths here
+pac2p2m.brokenModels = {
+    -- path/to/model.mdl = true,
+}
+
+-- ref table test
+pac2p2m.entities = {}
+-- p2mEntity:p2mSetPos(controllerIndex, Vector())
+-- p2mEntity:p2mSetAng(controllerIndex, Angle())
+-- i haven't tested this yet but you should be able to add offset angles with this when you call these functions after the loader is done
+
+
+
+--[[
+    main function, use this with the provided holo table, format below
+    pac2p2m.convert(holotable, size, finishedCallback)
+    
+    
+    *the format*
+    1  index
+    2  visual parent
+    3  physical parent
+    4  position
+    5  angle
+    6  model
+    7  material
+    8  color
+    9  scale
+    10 clips
+    11 keep as holo
+]]
+
+pac2p2m.holos = {}
+pac2p2m.p2mEntities = {}
+pac2p2m.p2mControllerCount = 0
+
+pac2p2m._p2ms = {}
+pac2p2m._parents = {}
+pac2p2m._parentsLookupTable = {}
+
+local function isWorld(ent)
+    return ent == game.getWorld()
+end
+
+local function isEntity(value)
+    if not value then return false end
+    
+    local t = string.lower(type(value))
+    return t == "entity"
+end
+
+local function resolveParent(value)
+    if not value or isWorld(value) then
+        return nil
+    end
+    
+    if isEntity(value) then
+        return value
+    end
+    
+    if isnumber(value) then
+        return value
+    end
+    
+    return chip()
+end
+
+local function getModelPath(data)
+    return data[6] != "" and data[6] or "models/hunter/blocks/cube025x025x025.mdl"
+end
+
+local function shouldKeepAsHolo(data, model)
+    if data[11] != nil then
+        return data[11]
+    end
+    
+    return pac2p2m.brokenModels[string.lower(model)] == true
+end
+
+local function getColorKey(color)
+    return table.concat({color.r,color.g,color.b,color.a}, "_")
+end
+
+local function getControllerKey(mat, color)
+    return mat .. "|" .. getColorKey(color)
+end
+
+local function registerParent(parent)
+    local ent = isnumber(parent) and parent or (isEntity(value) and isValid(parent)) and parent or "WORLD"
+    
+    local getID = pac2p2m._parentsLookupTable[ent]
+    
+    if getID == nil or not pac2p2m._parents[getID] then
+        local newID = #pac2p2m._parents+1
+        pac2p2m._parents[newID] = {
+            parent = parent,
+            groups = {}
+        }
+        pac2p2m._parentsLookupTable[ent] = newID
+        return pac2p2m._parents[newID]
+    end
+    
+    return pac2p2m._parents[getID]
+end
+
+local function addController(parentData, mat, color)
+    local key = getControllerKey(mat, color)
+    
+    if not parentData.groups[key] then
+        parentData.groups[key] = {
+            mat = mat,
+            color = color,
+            models = {}
+        }
+    end
+    
+    return parentData.groups[key]
+end
+
+local function prepareClips(clips, size)
+    if not clips or #clips == 0 then
+        return nil
+    end
+    
+    local result = {}
+    
+    for i = 1, #clips do
+        local clip = clips[i]
+        
+        result[#result + 1] = clip[2] * size
+        result[#result + 1] = clip[3]
+    end
+    
+    return result
+end
+
+local function sortModelData(data, size)
+    if not data or #data < 9 then
+        return false
+    end
+    
+    local index = data[1]
+    local visualParent = resolveParent(data[2])
+    local physicalParent = resolveParent(data[3])
+    
+    local model = getModelPath(data)
+    
+    local localPos = data[4] * size
+    local localAng = data[5]
+    
+    local color = data[8] or Color(255, 255, 255, 255)
+    local mat = data[7] or ""
+    
+    local entry = {
+        index = index,
+        model = model,
+        
+        visualParent = visualParent,
+        physicalParent = physicalParent,
+        
+        pos = localPos,
+        ang = localAng,
+        
+        scale = data[9] * size,
+        clips = data[10] or {},
+        
+        mat = mat,
+        color = color,
+        
+        size = size,
+        
+        keepAsHolo = shouldKeepAsHolo(data, model) or mat == ""
+    }
+    
+    local parentData = registerParent(
+        physicalParent
+    )
+    
+    if entry.keepAsHolo then
+        parentData.holos = parentData.holos or {}
+        parentData.holos[#parentData.holos + 1] = entry
+    else
+        local group = addController(
+            parentData,
+            mat,
+            color
+        )
+        
+        group.models[#group.models + 1] = entry
+    end
+    
+    return true
+end
+
+local function sortModels(holotable, size, buildFunction, finishedCallback)
+    pac2p2m._parents = {}
+    
+    pac2p2m.entities = {}
+    pac2p2m.holos = {}
+    pac2p2m._p2ms = {}
+    
+    size = size or 1
+    
+    local count = #holotable
+    
+    local creationTime = timer.systime()
+    
+    local burst = burst_rate
+    
+    local i = 0
+    hook.add("Think","pac2p2m:sorter",coroutine.wrap(function()
+        ::coroutine_start::
+        coroutine.wait(loader_rate)
+        local burstAdjusted = math.clamp(burst,0,count-i)
+        if ramAverage() > ramMax() * 0.25 then
+            coroutine.yield()
+        end
+        if cpuAverage() > cpuMax() * 0.25 then
+            coroutine.yield()
+        end
+        if ramAverage() > ramMax() * 0.85 then
+            goto coroutine_start
+        end
+        if cpuAverage() > cpuMax() * 0.85 then
+            goto coroutine_start
+        end
+        
+        for i2 = 1, burstAdjusted do
+            i = i + 1
+            local success = sortModelData(
+                holotable[i],
+                size
+            )
+            
+            if not success then
+                print("Model: "..i .." has invalid data")
+                hook.remove("Think","pac2p2m:sorter")
+                break
+            end
+            
+            if i >= count then
+                hook.remove("Think","pac2p2m:sorter")
+                if buildFunction then buildFunction(finishedCallback) end
+                break
+            end
+        end
+        goto coroutine_start
+    end))
+end
+
+local function createHolo(entry)
+    local physicalParent = isEntity(entry.physicalParent) and entry.physicalParent or isnumber(entry.physicalParent) and pac2p2m.entities[tostring(entry.physicalParent)] or chip()
+    
+    local visualParent = isEntity(entry.visualParent) and entry.visualParent or isnumber(entry.visualParent) and pac2p2m.entities[tostring(entry.visualParent)] or chip()
+    
+    local localPos = entry.pos
+    local localAng = entry.ang
+    
+    local holo = hologram.create(visualParent:localToWorld(localPos),visualParent:localToWorldAngles(localAng),entry.model,entry.scale)
+    
+    if not holo then
+        return false
+    end
+    
+    holo:setParent(physicalParent)
+    
+    holo:setMaterial(entry.mat)
+    holo:setColor(entry.color)
+    
+    local clips = entry.clips
+    
+    for i = 1, #clips do
+        local clipIndex = clips[i][1]
+        local clipPos = clips[i][2]
+        local clipDir = clips[i][3]
+        
+        holo:setClip(clipIndex,true,clipPos * entry.size,clipDir,holo)
+    end
+    
+    pac2p2m.holos[entry.index] = holo
+    pac2p2m.entities[tostring(entry.index)] = holo
+    
+    return holo
+end
+
+local function countControllers(parentData)
+    local count = 0
+    
+    for _ in pairs(parentData.groups) do
+        count = count + 1
+    end
+    
+    return count
+end
+
+local function buildParent(parentData)
+    local controllerCount = countControllers(parentData)
+    
+    local p2mEntity = nil
+    
+    if controllerCount > 0 then
+        local parent = isnumber(parentData.parent) and 
+        pac2p2m.entities[tostring(parentData.parent)] or parentData.parent
+        
+        if isnumber(parent) or not isValid(parent) then
+            parent = chip()
+        end
+        
+        p2mEntity = p2m.create(
+            1,
+            parent:getPos(),
+            parent:getAngles()
+        )
+        
+        if isValid(parent) then
+            p2mEntity:setParent(parent)
+        end
+        
+        if not p2mEntity then
+            return false
+        end
+        
+        pac2p2m.p2mControllerCount = pac2p2m.p2mControllerCount + 1
+        
+        if controllerCount > 1 then
+            p2mEntity:p2mAddControllers(controllerCount)
+            pac2p2m.p2mControllerCount = pac2p2m.p2mControllerCount + controllerCount - 1
+        end
+        
+        pac2p2m.p2mEntities[#pac2p2m.p2mEntities+1] = {p2mEntity,controllerCount}
+        
+        local keys = {}
+        
+        for key in pairs(parentData.groups) do
+            keys[#keys + 1] = key
+        end
+        
+        table.sort(keys)
+        
+        for controllerIndex, key in ipairs(keys) do
+            local group = parentData.groups[key]
+            
+            p2mEntity:p2mSetMaterial(
+                controllerIndex,
+                group.mat
+            )
+            
+            p2mEntity:p2mSetColor(
+                controllerIndex,
+                group.color
+            )
+            
+            p2mEntity:p2mSetAlpha(
+                controllerIndex,
+                group.color.a
+            )
+            
+            for _, model in ipairs(group.models) do
+                p2mEntity:p2mPushModel(
+                    controllerIndex,
+                    model.model,
+                    model.pos,
+                    model.ang,
+                    model.scale,
+                    prepareClips(model.clips, model.size),
+                    false,
+                    false
+                )
+            end
+        end
+        
+        p2mEntity:p2mBuild()
+        
+        for _, key in ipairs(keys) do
+            local group = parentData.groups[key]
+            
+            for _, model in ipairs(group.models) do
+                pac2p2m._p2ms[model.index] = p2mEntity
+                pac2p2m.entities[tostring(model.index)] = p2mEntity
+            end
+        end
+        
+        pac2p2m._p2ms[#pac2p2m._p2ms + 1] = p2mEntity
+    end
+    
+    if parentData.holos then
+        for _, entry in ipairs(parentData.holos) do
+            createHolo(entry, parentData.parent)
+        end
+    end
+    
+    return true
+end
+
+local function p2mbuild(finishedCallback)
+    local creationTime = timer.systime()
+    
+    local count = #pac2p2m._parents
+    
+    local i = 0
+    hook.add("Think","pac2p2m:builder",coroutine.wrap(function()
+        ::coroutine_start::
+        coroutine.wait(loader_rate)
+        if ramAverage() > ramMax() * 0.25 then
+            coroutine.yield()
+        end
+        if cpuAverage() > cpuMax() * 0.25 then
+            coroutine.yield()
+        end
+        if ramAverage() > ramMax() * 0.85 then
+            goto coroutine_start
+        end
+        if cpuAverage() > cpuMax() * 0.85 then
+            goto coroutine_start
+        end
+        
+        i = i + 1
+        parentData = pac2p2m._parents[i]
+        
+        local success = buildParent(parentData)
+        
+        if not success then
+            print("fuck")
+            hook.remove("Think","pac2p2m:builder")
+            return false
+        end
+        
+        if i >= count then
+            hook.remove("Think","pac2p2m:builder")
+            local time = math.round(timer.systime()-creationTime,1)
+            local total = table.count(pac2p2m.entities)
+            local p2mEntities = table.count(pac2p2m.p2mEntities)
+            local p2mControllers = pac2p2m.p2mControllerCount
+            local holos = table.count(pac2p2m.holos)
+            
+            local Blu = Color(0,180,255)
+            local White = Color(255,255,255)
+            local Green = Color(0,255,0)
+            local Banana = Color(255,255,0)
+            
+            printConsole(Blu,"PAC2P2M",White," | ----- ",Banana,"Results",White," -----")
+            printConsole(Blu,"PAC2P2M",White," | Processed ",Green,total,White," models")
+            printConsole(Blu,"PAC2P2M",White," | Time elapsed: ",Green,time,White," seconds")
+            printConsole(Blu,"PAC2P2M",White," | P2M Controllers: ",Green,p2mControllers,White," (",Green,p2mEntities,White," entities)")
+            printConsole(Blu,"PAC2P2M",White," | Holos: ",Green,holos)
+            printConsole(Blu,"PAC2P2M",White," | Saved ",Green,(total-holos),White," holograms")
+            printConsole(Blu,"PAC2P2M",White," | -------------------")
+            
+            if finishedCallback then finishedCallback(pac2p2m.p2mEntities,pac2p2m.holos) end
+            return
+        end
+        
+        goto coroutine_start
+    end))
+end
+
+function pac2p2m.convert(holotable, size, finishedCallback)
+    sortModels(
+        holotable,
+        size or 1,
+        p2mbuild,
+        finishedCallback
+    )
+end
