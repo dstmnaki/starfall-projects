@@ -15,8 +15,6 @@ pac2p2m.brokenModels = {
     -- path/to/model.mdl = true,
 }
 
--- ref table test
-pac2p2m.entities = {}
 -- p2mEntity:p2mSetPos(controllerIndex, Vector())
 -- p2mEntity:p2mSetAng(controllerIndex, Angle())
 -- i haven't tested this yet but you should be able to add offset angles with this when you call these functions after the loader is done
@@ -24,8 +22,13 @@ pac2p2m.entities = {}
 
 
 --[[
-    main function, use this with the provided holo table, format below
+    -main function, use this with the provided holo table, format below
     pac2p2m.convert(holotable, size, finishedCallback)
+    
+    -you can set the position and angle offset of the controllers with this, both values are optional
+    -so you can set either one or both, the p2mEntID can also be the p2m entity itself
+    -this is untested
+    pac2p2m.setOffset(p2mEntID, pos, ang)
     
     
     *the format*
@@ -42,7 +45,14 @@ pac2p2m.entities = {}
     11 keep as holo
 ]]
 
+-- all entities, converted holos in here last i checked returns the p2m controller
+--i recommend using the 2 tables below instead
+pac2p2m.entities = {}
+
+-- created holos
 pac2p2m.holos = {}
+
+-- created p2m entities, 1 = controller ent, 2 = controller count *you could also use p2mEnt:p2mGetCount()*
 pac2p2m.p2mEntities = {}
 pac2p2m.p2mControllerCount = 0
 
@@ -464,6 +474,43 @@ local function p2mbuild(finishedCallback)
         
         goto coroutine_start
     end))
+end
+
+function pac2p2m.setOffset(p2mEntID, pos, ang)
+    local ent = nil
+    local count = nil
+    
+    if isEntity(p2mEntID) and isValid(p2mEntID) then
+        ent = p2mEntID
+        if not isValid(ent) then
+            print("p2mEntity not found with id "..tostring(p2mEntID))
+            return
+        end
+        count = ent:p2mGetCount()
+    else
+        local targetTable = pac2p2m.p2mEntities[p2mEntID]
+        if targetTable == nil then
+            print("target not found with id "..tostring(p2mEntID))
+            return
+        end
+        ent = targetTable[1]
+        count = targetTable[2]
+        if not isValid(ent) then
+            print("p2mEntity not found with id "..tostring(p2mEntID))
+            return
+        end
+    end
+    
+    if pos ~= nil then
+        for i = 1, count do
+            ent:p2mSetPos(count,pos)
+        end
+    end
+    if ang ~= nil then
+        for i = 1, count do
+            ent:p2mSetAng(count,ang)
+        end
+    end
 end
 
 function pac2p2m.convert(holotable, size, finishedCallback)
