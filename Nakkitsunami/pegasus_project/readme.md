@@ -1,7 +1,6 @@
-```
-required libs can be found here
-https://github.com/dstmnaki/starfall-projects/tree/main/forked%20libs
 
+required libs can be found here https://github.com/dstmnaki/starfall-projects/tree/main/forked%20libs
+```
 you can link chips by no colliding them to one another, i.e dhd chip -> gate chip
 current commands:
 (when withing 12 meters from a gate)
