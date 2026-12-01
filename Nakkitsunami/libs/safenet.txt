@@ -19,7 +19,9 @@ if SERVER then
     
     function safeNetSendLoop(entities)
         for k, v in pairs(entities) do
-            if not isValid(v) then return end
+            if not isValid(v) then
+                return
+            end
         end
         
         local playersToSendTo = {}
