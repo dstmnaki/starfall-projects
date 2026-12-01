@@ -1,5 +1,6 @@
-```
+Credits to Carter's Addon Pack team
 unmodified assets from https://github.com/RafaelDeJongh/cap_resources
+```
 outside reverting the models to obj as a temporary fix until sf gets mdl importing
 hoping that day comes one day and i can reference the actual files from cap's github page
 
