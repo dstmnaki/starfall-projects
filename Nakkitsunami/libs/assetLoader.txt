@@ -1,0 +1,241 @@
+--@name Nakkitsunami/libs/assetLoader.txt
+--@author Nakkitsunami
+--@shared
+
+if CLIENT then
+    --@include _katlibs2/universal/httpqueue.txt
+    require("_katlibs2/universal/httpqueue.txt")
+end
+
+--@include _katlibs2/universal/coroutineUtils.txt
+require("_katlibs2/universal/coroutineUtils.txt")
+
+--@include _katlibs2/shared/assetloader.txt
+require("_katlibs2/shared/assetloader.txt")
+
+if SERVER then
+    net.receive("assetLoaderFeedback", function(len,ply)
+        printConsole((isValid(ply) and ply:getName() or "Some random ass client, fuck starfall").." | "..net.readString())
+    end)
+else
+    
+    local GLOBALQUOTA = player() == owner() and 0.35 or 0.25
+    
+    local assetTypeList = {}
+    
+    local assignedMaterials = {}
+    local materialData = {}
+    
+    local materials = {}
+    local meshes = {}
+    local sounds = {}
+    
+    local _createFromImage = material.createFromImage
+    material.createFromImage = function(path, flags)
+        local valid, mat = pcall(_createFromImage, path, flags)
+        return valid and mat or material.load("hunter/myplastic")
+    end
+    local function createMaterial(shader, path, flags, normalPath, normalflags)
+        local extension = string.getExtensionFromFilename(path)
+        local isVTF = extension == "vtf"
+        new = material.create(shader ~= nil and shader or (isVTF and "UnlitGeneric" or "VertexLitGeneric"))
+        
+        if isVTF then
+            if file.existsTemp(path) then
+                new:setTexture("$basetexture","../"..path)
+                
+                new:downloadTexture( "$basetexture" )
+                new:recompute()
+            end
+        else
+            if file.existsTemp(path) then
+                original = material.createFromImage(path, flags or "noclamp nocull smooth")
+                new:setTexture("$basetexture", original:getName())
+                original:destroy()
+            else
+                
+            end
+        end
+        if normalPath ~= nil and file.existsTemp(normalPath) then
+            local extension = string.getExtensionFromFilename(normalPath)
+            
+            if extension == "vtf" then
+                new:setTexture("$bumpmap", "../"..normalPath)
+                
+                new:downloadTexture( "$bumpmap" )
+                new:recompute()
+            else
+                bump = material.createFromImage(normalPath, normalflags or "noclamp nocull smooth")
+                new:setTexture("$bumpmap", bump:getName())
+                bump:destroy()
+            end
+        else
+            new:setTexture("$bumpmap", "null-bumpmap")
+        end
+        return new
+    end
+    
+    local function storeSoundPaths(rawData, filePaths, allDoneCB, output)
+        local soundNames = assetTypeList["-sounds"]
+        if soundNames == nil or #soundNames == 0 then
+            if allDoneCB then allDoneCB(materials,meshes,sounds,assignedMaterials,output) end
+            return
+        end
+        local soundCount = #soundNames
+        local soundIndex = 1
+        hook.add("Think","ml:soundStorage",function()
+            if cpuUsed() > cpuMax() * GLOBALQUOTA then return end
+            
+            local soundName = soundNames[soundIndex]
+            local soundPath = filePaths[soundName]
+            soundIndex = soundIndex + 1
+            
+            sounds[soundName] = soundPath
+            
+            if soundIndex > soundCount then
+                if allDoneCB then allDoneCB(materials,meshes,sounds,assignedMaterials,output) end
+                hook.remove("Think","ml:soundStorage")
+            end
+        end)
+    end
+    
+    local function buildMeshes(rawData, filePaths, allDoneCB, output)
+        local modelsNames = assetTypeList["-models"]
+        if modelsNames == nil or #modelsNames == 0 then
+            storeSoundPaths(rawData, filePaths, allDoneCB, output)
+            return
+        end
+        local modelCount = #modelsNames
+        local modelIndex = 1
+        
+        for _, name in ipairs(modelsNames) do
+            
+            coroutineUtils.quotaWrap(GLOBALQUOTA,mesh.createFromObj,{rawData[name], true, false},function(meshTable)
+                modelIndex = modelIndex + 1
+                
+                meshes[name] = meshTable
+                
+                if modelIndex > modelCount then
+                    storeSoundPaths(rawData, filePaths, allDoneCB, output)
+                end
+            end)
+        end
+    end
+    
+    local function createMaterials(rawData, filePaths, allDoneCB, output)
+        local materialNames = assetTypeList["-materials"]
+        if materialNames == nil or #materialNames == 0 then
+            buildMeshes(rawData, filePaths, allDoneCB, output)
+            return
+        end
+        local materialCount = #materialNames
+        local materialIndex = 1
+        hook.add("Think","ml:materialBuilder",function()
+            if cpuUsed() > cpuMax() * GLOBALQUOTA then return end
+            
+            local materialName = materialNames[materialIndex]
+            local materialPath = filePaths[materialName]
+            materialIndex = materialIndex + 1
+            
+            local normalPath = materialData[materialName] and filePaths[materialData[materialName][1]] or nil
+            
+            materials[materialName] = createMaterial(nil, materialPath, nil, normalPath, nil)
+            
+            if materialIndex > materialCount then
+                buildMeshes(rawData, filePaths, allDoneCB, output)
+                hook.remove("Think","ml:materialBuilder")
+            end
+        end)
+    end
+    
+    local function checkAssetTypeList(filePaths, rawData, allDoneCB, output)
+        local list = rawData["zipdata.txt"]
+        if not list then
+            print("No asset type list found!")
+            return
+        end
+        
+        local lines = string.explode("\n", list)
+        local lineCount = #lines
+        local lineIndex = 1
+        local operationType = nil
+        local assetType = nil
+        
+        local function assignType(text)
+            if text:sub(1,1) == "-" then
+                assetType = text
+                assetTypeList[assetType] = {}
+                return
+            end
+            
+            if assetType == nil then
+                print("You need to define the type of assets below first line!")
+                return
+            end
+            
+            table.insert(assetTypeList[assetType],text)
+        end
+        
+        local function assignNormal(text)
+            local ex = string.explode(" ", text)
+            local material_name = ex[1]
+            local normal_name = ex[2]
+            
+            local t = materialData[material_name]
+            if t == nil then
+                t = {}
+                materialData[material_name] = t
+            end
+            
+            table.insert(t,normal_name)
+        end
+        
+        local function assignMaterial(text)
+            local ex = string.explode(" ", text)
+            local model_name = ex[1]
+            local material_name = ex[2]
+            
+            assignedMaterials[model_name] = material_name
+        end
+        
+        hook.add("Think","ml:assetSorter",function()
+            if cpuUsed() > cpuMax() * GLOBALQUOTA then return end
+            
+            local lineData = lines[lineIndex]
+            lineIndex = lineIndex + 1
+            
+            if lineData == nil then return end
+            lineData = string.trimRight(lineData)
+            
+            if lineData:sub(1,1) == "=" then
+                operationType = lineData
+                return
+            end
+            
+            if operationType == "=fileTypes" then
+                assignType(lineData)
+            elseif operationType == "=normalAssignments" then
+                assignNormal(lineData)
+            elseif operationType == "=materialAssignments" then
+                assignMaterial(lineData)
+            end
+            
+            if lineIndex > lineCount then
+                createMaterials(rawData, filePaths, allDoneCB, output)
+                hook.remove("Think","ml:assetSorter")
+            end
+        end)
+    end
+    
+    function downloadAssets(key,url,downloadFinishedCB,assetsLoadedCB,output)
+        local function finishedCB(filePaths,rawData)
+            if downloadFinishedCB then downloadFinishedCB(filePaths,rawData) end
+            coroutineUtils.quotaWrap(GLOBALQUOTA, checkAssetTypeList, {filePaths,rawData,assetsLoadedCB,output}, function() end)
+        end
+        
+        net.start("assetLoaderFeedback")
+        net.writeString("Getting assets...")
+        net.send()
+        assetloader.loadFromHTTPZip(key,url,finishedCB)
+    end
+end
