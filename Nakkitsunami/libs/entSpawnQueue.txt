@@ -1,0 +1,23 @@
+--@name Nakkitsunami/libs/entSpawnQueue.txt
+--@author Nakkitsunami
+--@server
+
+spawnQueue = {}
+spawnQueue._queue = {}
+
+timer.create("spawnQueue:main", 0.1, 0, function()
+    local entry = spawnQueue._queue[1]
+    if entry == nil then return end
+    if not prop.canSpawn() then return end
+    
+    local params = entry[1]
+    local func = entry[2]
+    
+    func(unpack(params))
+    
+    table.remove(spawnQueue._queue,1)
+end)
+
+spawnQueue.addEnt = function(params,func)
+    spawnQueue._queue[#spawnQueue._queue+1] = {params,func}
+end
