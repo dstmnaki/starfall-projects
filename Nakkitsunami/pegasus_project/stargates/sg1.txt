@@ -1,0 +1,663 @@
+--@name Nakkitsunami/Pegasus_Project/stargates/sg1.txt
+--@author Nakkitsunami
+--@shared
+--@include Nakkitsunami/Pegasus_Project/classes/c_stargate.txt
+require("Nakkitsunami/Pegasus_Project/classes/c_stargate.txt")
+
+--@include Nakkitsunami/libs/assetLoader.txt
+require("Nakkitsunami/libs/assetLoader.txt")
+
+--@include Mikey/libs/holofixer_library.txt
+require("Mikey/libs/holofixer_library.txt")
+
+--@include Nakkitsunami/libs/safenet.txt
+
+local address = {27,19,8,17,4,36,3}
+
+if CLIENT then
+    local url = "https://www.dropbox.com/scl/fi/e5ptlqftatqwqj8sc0lvk/sg1gatev3.zip?rlkey=yif99bij6mozbbmu6l0xk2rrg&dl=0"
+    
+    local assetsReady = false
+    local output = {}
+    
+    downloadAssets("sg1_stargate",http.urlDropboxToRaw(url),
+        function()
+            net.start("assetLoaderFeedback")
+            net.writeString("Assets received, loading...")
+            net.send()
+        end,
+        function(materials,meshes,sounds,assignedMaterials,output)
+            net.start("assetLoaderFeedback")
+            net.writeString("Assets finished loading!")
+            net.send()
+            assetsReady = true
+            
+            output["materials"] = materials
+            output["meshes"] = meshes
+            output["sounds"] = sounds
+            output["assignedMaterials"] = assignedMaterials
+        end,
+        output
+    )
+    
+    net.receive("safeNet:NET_toClient", function(len, ply)
+        local safeNet_Entities = net.readTable()
+        
+        local i = 1
+        local ent = safeNet_Entities[i] i=i+1
+        local ring = safeNet_Entities[i] i=i+1
+        local chevrons = {}
+        for i2 = 1, 9 do
+            local chevron = safeNet_Entities[i] i=i+1
+            chevrons[i2] = chevron
+        end
+        
+        timer.create("applyAssets",0.5,0,function()
+            if not assetsReady then return end
+            
+            local materials = output["materials"]
+            local meshes = output["meshes"]
+            local sounds = output["sounds"]
+            local assignedMaterials = output["assignedMaterials"]
+            
+            --
+            local modelName = "base_sg1"
+            local meshData = meshes[modelName..".txt"]
+            
+            local assetHolos = {}
+            
+            local baseHolo = hologram.create(ent:getPos(), ent:localToWorldAngles(Angle(180,-90,-90)), "models/hunter/blocks/cube025x025x025.mdl", Vector(1))
+            baseHolo:setRenderBounds(-Vector(150), Vector(150))
+            baseHolo:setMesh(meshData[modelName])
+            baseHolo:setParent(ent)
+            baseHolo:setMaterial("!"..materials[assignedMaterials[modelName..".txt"]]:getName())
+            assetHolos[baseHolo] = meshData[modelName]
+            --
+            
+            --
+            modelName = "inner_sg1"
+            meshData = meshes[modelName..".txt"]
+            
+            holo = hologram.create(baseHolo:getPos(), baseHolo:getAngles(), "models/hunter/blocks/cube025x025x025.mdl", Vector(1))
+            holo:setRenderBounds(-Vector(150), Vector(150))
+            holo:setMesh(meshData[modelName])
+            holo:setParent(baseHolo)
+            holo:setMaterial("!"..materials[assignedMaterials[modelName..".txt"]]:getName())
+            assetHolos[holo] = meshData[modelName]
+            --
+            
+            --
+            modelName = "side_sg1"
+            meshData = meshes[modelName..".txt"]
+            
+            holo = hologram.create(ent:getPos(), baseHolo:getAngles(), "models/hunter/blocks/cube025x025x025.mdl", Vector(1))
+            holo:setRenderBounds(-Vector(150), Vector(150))
+            holo:setMesh(meshData[modelName])
+            holo:setParent(baseHolo)
+            holo:setMaterial("!"..materials[assignedMaterials[modelName..".txt"]]:getName())
+            assetHolos[holo] = meshData[modelName]
+            --
+            
+            --
+            modelName = "glyphs_sg1"
+            meshData = meshes[modelName..".txt"]
+            
+            holo = hologram.create(ring:getPos(), ring:localToWorldAngles(Angle(180,-90,-90)), "models/hunter/blocks/cube025x025x025.mdl", Vector(1))
+            holo:setRenderBounds(-Vector(150), Vector(150))
+            holo:setMesh(meshData[modelName])
+            holo:setParent(ring)
+            holo:setMaterial("!"..materials[assignedMaterials[modelName..".txt"]]:getName())
+            assetHolos[holo] = meshData[modelName]
+            --
+            
+            --
+            modelName = "chevron_base_chev_sg1"
+            meshData = meshes[modelName..".txt"]
+            for _, chevron in pairs(chevrons) do
+                holo = hologram.create(baseHolo:getPos(), chevron:localToWorldAngles(Angle(180,-90,-90)), "models/hunter/blocks/cube025x025x025.mdl", Vector(1))
+                holo:setRenderBounds(-Vector(150), Vector(150))
+                holo:setMesh(meshData[modelName])
+                holo:setParent(baseHolo)
+                holo:setMaterial("!"..materials[assignedMaterials[modelName..".txt"]]:getName())
+                assetHolos[holo] = meshData[modelName]
+            end
+            --
+            
+            --
+            modelName = "chevron_base_light_back_sg1"
+            meshData = meshes[modelName..".txt"]
+            for _, chevron in pairs(chevrons) do
+                holo = hologram.create(baseHolo:getPos(), chevron:localToWorldAngles(Angle(180,-90,-90)), "models/hunter/blocks/cube025x025x025.mdl", Vector(1))
+                holo:setRenderBounds(-Vector(150), Vector(150))
+                holo:setMesh(meshData[modelName])
+                holo:setParent(baseHolo)
+                holo:setMaterial("!"..materials[assignedMaterials[modelName..".txt"]]:getName())
+                assetHolos[holo] = meshData[modelName]
+            end
+            --
+            
+            local chevronHolos = {}
+            local chevronEnts = {}
+            
+            for i = 1, 9 do
+                chevronHolos[i] = {}
+                chevronEnts[i] = 
+                {
+                    nil,
+                    nil,
+                    nil,
+                    false,
+                    0
+                }
+            end
+            
+            --
+            modelName = "chevron_bottom_chev_sg1"
+            meshData = meshes[modelName..".txt"]
+            for chevronID, chevron in pairs(chevrons) do
+                holo = hologram.create(chevron:getPos(), chevron:localToWorldAngles(Angle(180,-90,-90)), "models/hunter/blocks/cube025x025x025.mdl", Vector(1))
+                holo:setRenderBounds(-Vector(150), Vector(150))
+                holo:setMesh(meshData[modelName])
+                holo:setParent(chevron)
+                holo:setMaterial("!"..materials[assignedMaterials[modelName..".txt"]]:getName())
+                
+                chevronEnts[chevronID][1] = holo
+                chevronEnts[chevronID][3] = chevron
+                assetHolos[holo] = meshData[modelName]
+            end
+            --
+            
+            --
+            modelName = "chevron_bottom_light_off_sg1"
+            meshData = meshes[modelName..".txt"]
+            for chevronID, chevron in pairs(chevrons) do
+                holo = hologram.create(chevron:getPos(), chevron:localToWorldAngles(Angle(180,-90,-90)), "models/hunter/blocks/cube025x025x025.mdl", Vector(1))
+                holo:setRenderBounds(-Vector(150), Vector(150))
+                holo:setMesh(meshData[modelName])
+                holo:setParent(chevronEnts[chevronID][1])
+                holo:setMaterial("!"..materials[assignedMaterials[modelName..".txt"]]:getName())
+                chevronHolos[chevronID][#chevronHolos[chevronID]+1] = holo
+                assetHolos[holo] = meshData[modelName]
+            end
+            --
+            
+            --
+            modelName = "chevron_top_light_off_sg1"
+            meshData = meshes[modelName..".txt"]
+            for chevronID, chevron in pairs(chevrons) do
+                holo = hologram.create(chevron:getPos(), chevron:localToWorldAngles(Angle(180,-90,-90)), "models/hunter/blocks/cube025x025x025.mdl", Vector(1))
+                holo:setRenderBounds(-Vector(150), Vector(150))
+                holo:setMesh(meshData[modelName])
+                holo:setParent(chevron)
+                holo:setMaterial("!"..materials[assignedMaterials[modelName..".txt"]]:getName())
+                chevronHolos[chevronID][#chevronHolos[chevronID]+1] = holo
+                
+                chevronEnts[chevronID][2] = holo
+                assetHolos[holo] = meshData[modelName]
+            end
+            --
+            
+            
+            
+            local openFraction = 0
+            local isOpening = false
+            local wasInstant = false
+            
+            local createdSounds = {}
+            
+            for sound_name, sound_path in pairs(sounds) do
+                bass.loadFile(sound_path, "3d noblock noplay", function(snd)
+                    if snd then
+                        snd:setPos(ent:getPos())
+                        snd:setFade(100,2000)
+                        snd:setVolume(0.7)
+                        createdSounds[sound_name] = snd
+                    end
+                end)
+            end
+            
+            function closeSound(wasMidDial)
+                local snd = createdSounds[wasMidDial and "dial_fail.mp3" or "gate_close.mp3"]
+                if snd ~= nil then
+                    snd:play()
+                end
+                isOpening = false
+                wasInstant = false
+            end
+            
+            function openSound()
+                local snd = createdSounds["open.mp3"]
+                if snd ~= nil then
+                    snd:play()
+                end
+                isOpening = true
+                wasInstant = false
+            end
+            
+            function chevronLockSound()
+                local snd = createdSounds["chevron_lock.mp3"]
+                if snd ~= nil then
+                    snd:setTime(0,false)
+                    snd:play()
+                end
+            end
+            
+            function chevronEncodeSound()
+                local snd = createdSounds["dhd_sg1.mp3"]
+                if snd ~= nil then
+                    snd:setTime(0,false)
+                    snd:play()
+                end
+            end
+            
+            function rollSound(shouldRoll)
+                local snd = createdSounds["roll.mp3"]
+                if snd ~= nil then
+                    if shouldRoll then
+                        snd:play()
+                    else
+                        snd:pause()
+                        snd:setTime(0,false)
+                    end
+                end
+            end
+            
+            function instantOpenSound()
+                local snd = createdSounds["hand_gateopen_device.mp3"]
+                if snd ~= nil then
+                    snd:play()
+                end
+                isOpening = true
+                wasInstant = true
+            end
+            
+            local onMaterial = "!"..materials["light_on_sg1.png"]:getName()
+            local offMaterial = "!"..materials["light_off_sg1.png"]:getName()
+            
+            function chevronActive(index,activeBool)
+                if index == nil then return end
+                for k, holo in pairs(chevronHolos[index]) do
+                    holo:setMaterial(activeBool and onMaterial or offMaterial)
+                    holo:suppressEngineLighting(activeBool)
+                end
+            end
+            
+            function chevronsActive(activeBool)
+                for index = 1, 9 do
+                    chevronActive(index,activeBool)
+                end
+            end
+            
+            function chevronOpenAnim(index,isOpen)
+                chevronEnts[index][4] = isOpen
+            end
+            
+            function animateChevron(index,dt)
+                local bottomEnt = chevronEnts[index][1]
+                local topEnt = chevronEnts[index][2]
+                local parent = chevronEnts[index][3]
+                if not (isValid(bottomEnt) and isValid(topEnt) and isValid(parent)) then return end
+                
+                local isOpen = chevronEnts[index][4]
+                local frac = math.approach(chevronEnts[index][5], isOpen and 1 or 0, math.clamp(6 * dt,0,1))
+                chevronEnts[index][5] = frac
+                
+                bottomEnt:setPos(parent:localToWorld(Vector(0,0,-2*frac)))
+                topEnt:setPos(parent:localToWorld(Vector(0,0,2*frac)))
+            end
+            
+            -- event horizon code
+            
+            function game.materialExists(path)
+                local m_load = material.load
+                local valid, mat = pcall(m_load, path)
+                return valid and mat ~= nil
+            end
+            
+            puddleMatReference = materials["event_horizon.vtf"]
+            puddleMatReference:setInt("$nocull",1)
+            
+            glowMat = material.load("particle/Particle_Glow_04")
+            
+            local rtName = "rt_eventHorizon"
+            render.createRenderTarget(rtName)
+            puddleMat = material.create("VertexLitGeneric")
+            puddleMat:setTextureRenderTarget("$basetexture",rtName)
+            puddleMat:setInt("$nocull",1)
+            
+            
+            local newMesh = nil
+            local newMeshStatic = nil
+            puddleHolo = hologram.create(ent:getPos(), ent:getAngles(), "models/hunter/blocks/cube025x025x025.mdl", Vector(1.26))
+            puddleHolo:setParent(ent)
+            puddleHolo:setMaterial("!"..puddleMat:getName())
+            puddleHolo:setRenderMode(RENDERMODE.WORLDGLOW)
+            puddleHolo:setColor(Color(255,255,255,255))
+            puddleHolo:suppressEngineLighting(true)
+            puddleHolo:setRenderBounds(-Vector(140),Vector(140))
+            --puddleHolo:setCullMode(0)
+            assetHolos[puddleHolo] = newMesh
+            
+            puddleHolo2 = hologram.create(ent:getPos(), ent:getAngles(), "models/hunter/blocks/cube025x025x025.mdl", Vector(1.26))
+            puddleHolo2:setParent(ent)
+            puddleHolo2:setMaterial("!"..puddleMat:getName())
+            puddleHolo2:setRenderMode(RENDERMODE.WORLDGLOW)
+            puddleHolo2:setColor(Color(255,255,255,255))
+            puddleHolo2:suppressEngineLighting(true)
+            puddleHolo2:setRenderBounds(-Vector(140),Vector(140))
+            assetHolos[puddleHolo2] = newMeshStatic
+            
+            local function drawCircle2D(cx, cy, radius)
+                if radius <= 0 then return end
+                
+                render.drawFilledCircle(cx, cy, radius)
+            end
+            
+            local frame = 1
+            function updateHorizonRT(baseTexMat, glowTexMat, openProgress, glowStrength, dt, wasInstant)
+                render.selectRenderTarget(rtName)
+                render.clear(Color(0, 0, 0, 0), true)
+            
+                if openProgress <= 0 then
+                    render.selectRenderTarget()
+                    return
+                end
+                
+                frame = frame + 30 * dt
+                if frame >= 45 then
+                    frame = 1
+                end
+                
+                baseTexMat:setInt("$frame",math.max(math.round(frame,0),1))
+                render.setMaterial(baseTexMat)
+                render.setColor(Color(255, 255, 255, 255))
+                render.drawTexturedRect(0, 0, 1024, 1024)
+                
+                if glowStrength > 0 and glowTexMat and not wasInstant then
+                    local glowSize = 1024 * (0.2+math.clamp(1-math.easeInCubic(1-glowStrength)*2,0,1)*0.8) * 5
+                    render.setMaterial(glowTexMat)
+                    render.setColor(Color(255, 255, 255, math.max(0, math.clamp(openProgress*glowStrength*2,0,1) * 100)))
+                    render.drawTexturedRect(512 - glowSize * 0.5, 512 - glowSize * 0.5, glowSize, glowSize)
+                    render.setColor(Color(255, 255, 255, math.max(0, math.clamp(openProgress*glowStrength*2,0,1) * 100)))
+                    render.drawTexturedRect(512 - glowSize*0.3 * 0.5, 512 - glowSize*0.5 * 0.3, glowSize*0.3, glowSize*0.3)
+                end
+                
+                if openProgress < 1 then
+                    local holeRadius = (1 - openProgress) * (512 * 1.05)
+                    render.setWriteDepthToDestAlpha( false )
+                    render.overrideBlend( true, BLEND.SRC_COLOR, BLEND.SRC_ALPHA, BLENDFUNC.MIN )
+                            
+                        render.setColor(Color(0, 0, 0, 0))
+                        drawCircle2D(512, 512, holeRadius)
+                            
+                    render.overrideBlend( false )
+                    render.setWriteDepthToDestAlpha( true )
+                end
+            
+                render.selectRenderTarget()
+            end
+            
+            local MESH_CONFIG = {
+                radius = 85,                    -- Outer radius of the event horizon
+                rings = 8,                     -- Bumped to 10 for smoother curves near the center
+                segments = 16,                  -- Radial slices around the circle
+                forwardAxis = Vector(1, 0, 0),  -- Extrusion direction (+X forward)
+                expandDir = Vector(1, 1, 0),    -- Directional multiplier for the 2nd variable
+            
+                -- Static shape controls (Higher = tighter toward center, less movement near outer edges)
+                extrudeTightness = 2.5,         -- Controls how narrow/focused the forward kawoosh column is (try 2.0 - 4.0)
+                expandTightness = 7.0,          -- Controls how tightly the radial ball bulge stays to the center (try 2.5 - 5.0)
+                
+                -- Visual glow & wipe controls
+                baseBrightness = 190,           -- Normal idle puddle brightness (0-255)
+                coreBoost = 65,                 -- Extra white-hot brightness added to extruded center (190 + 65 = 255)
+                wipeFeather = 0.18,             -- Softness of the transparent edge during open/close wipe (0.05 = sharp, 0.25 = soft)
+            }
+            
+            local function calcVertexData(ringRatio, angle, extrudeAmount, expandAmount, openProgress, glowStrength)
+                local cosA = math.cos(angle)
+                local sinA = math.sin(angle)
+            
+                local baseCurve = math.cos(ringRatio * math.pi * 0.5)
+            
+                local extrudeFalloff = baseCurve ^ MESH_CONFIG.extrudeTightness
+            
+                local edgePin = baseCurve ^ MESH_CONFIG.expandTightness
+                local innerSpread = math.sin(ringRatio * math.pi) * edgePin
+            
+                local baseRadius = MESH_CONFIG.radius * ringRatio
+                local bulgeOffset = expandAmount * innerSpread * MESH_CONFIG.radius
+            
+                local localY = cosA * (baseRadius + bulgeOffset * MESH_CONFIG.expandDir.y)
+                local localZ = sinA * (baseRadius + bulgeOffset * MESH_CONFIG.expandDir.x)
+            
+                local forwardOffset = MESH_CONFIG.forwardAxis * (extrudeAmount * extrudeFalloff + expandAmount * edgePin * 15)
+                local pos = Vector(0, localY, localZ) + forwardOffset
+            
+                return pos
+            end
+            
+            local function writeVert(pos, normal, u, v)
+                mesh.writePosition(pos)
+                mesh.writeNormal(normal)
+                mesh.writeUV(0, u, v)
+                mesh.advanceVertex()
+            end
+            
+            function rebuildEventHorizonMesh(thisMesh, holo, extrudeAmount, expandAmount, rings)
+                local rings = rings or MESH_CONFIG.rings
+                local segs = MESH_CONFIG.segments
+                local triCount = rings * segs * 2
+            
+                if thisMesh != nil then
+                    thisMesh:destroy()
+                end
+                local newMesh = mesh.createEmpty()
+                mesh.generate(newMesh, MATERIAL.TRIANGLES, triCount, function()
+                    for r = 0, rings - 1 do
+                        local r0 = r / rings
+                        local r1 = (r + 1) / rings
+            
+                        for s = 0, segs - 1 do
+                            local a0 = (s / segs) * math.pi * 2
+                            local a1 = ((s + 1) / segs) * math.pi * 2
+            
+                            local p00 = calcVertexData(r0, a0, extrudeAmount, expandAmount)
+                            local p10 = calcVertexData(r1, a0, extrudeAmount, expandAmount)
+                            local p11 = calcVertexData(r1, a1, extrudeAmount, expandAmount)
+                            local p01 = calcVertexData(r0, a1, extrudeAmount, expandAmount)
+            
+                            local u00, v00 = 0.5 + math.cos(a0) * r0 * 0.5, 0.5 + math.sin(a0) * r0 * 0.5
+                            local u10, v10 = 0.5 + math.cos(a0) * r1 * 0.5, 0.5 + math.sin(a0) * r1 * 0.5
+                            local u11, v11 = 0.5 + math.cos(a1) * r1 * 0.5, 0.5 + math.sin(a1) * r1 * 0.5
+                            local u01, v01 = 0.5 + math.cos(a1) * r0 * 0.5, 0.5 + math.sin(a1) * r0 * 0.5
+            
+                            local norm1 = (p10 - p00):cross(p11 - p00):getNormalized()
+                            local norm2 = (p11 - p00):cross(p01 - p00):getNormalized()
+            
+                            -- Triangle 1
+                            writeVert(p00, norm1, u00, v00)
+                            writeVert(p10, norm1, u10, v10)
+                            writeVert(p11, norm1, u11, v11)
+            
+                            -- Triangle 2
+                            writeVert(p00, norm2, u00, v00)
+                            writeVert(p11, norm2, u11, v11)
+                            writeVert(p01, norm2, u01, v01)
+                        end
+                    end
+                end)
+                
+                holo:setMesh(newMesh)
+                
+                return newMesh
+            end
+            
+            newMeshStatic = rebuildEventHorizonMesh(newMeshStatic, puddleHolo2, 0, 0, 1)
+            
+            local FPS = player() == owner() and 30 or 15
+            
+            local lastSystime = timer.systime()
+            local lastSystime2 = timer.systime()
+            hook.add("RenderOffscreen","eventHorizon",coroutine.wrap(function()
+                ::coroutine_start::
+                coroutine.wait(1/FPS)
+                if cpuUsed() > cpuMax() * 90/100 then
+                    goto coroutine_start
+                end
+                
+                if cpuTotalUsed() > cpuMax() * 50/100 then
+                    coroutine.wait(1/10)
+                end
+                
+                if cpuTotalUsed() > cpuMax() * 95/100 then
+                    goto coroutine_start
+                end
+                
+                if cpuUsed() > cpuMax() * 10/100 then
+                    coroutine.wait(1/10)
+                end
+                
+                if cpuUsed() > cpuMax() * 20/100 then
+                    coroutine.wait(1/20)
+                end
+                
+                local systime = timer.systime()
+                local dt = systime-lastSystime
+                local dt2 = systime-lastSystime2
+                lastSystime2 = systime
+                
+                openFraction = math.lerp((isOpening and 0.26 or 1.75) * dt2,openFraction,isOpening and 3 or 0)
+                
+                lastSystime = systime
+                
+                local holeShrink = math.clamp(-1.25+openFraction*4,0,1)
+                local isForming = holeShrink < 1
+                
+                updateHorizonRT(puddleMatReference, glowMat, holeShrink, wasInstant and 0 or (isOpening and math.clamp((1-openFraction/1.6)*5,0,1) or math.clamp((1-openFraction/1.5)*1.5,0,1)),dt2,wasInstant)
+                
+                if isForming then
+                    if puddleHolo.isTransparent ~= true then
+                        puddleHolo.isTransparent = true
+                        puddleHolo:setColor(Color(255,255,255,254))
+                        puddleHolo2:setColor(Color(255,255,255,254))
+                    end
+                else
+                    if puddleHolo.isTransparent ~= false then
+                        puddleHolo.isTransparent = false
+                        puddleHolo:setColor(Color(255,255,255,255))
+                        puddleHolo2:setColor(Color(255,255,255,255))
+                    end
+                end
+                
+                animateChevron(9,dt)
+                
+                local rounded = math.round(openFraction/3*100,0)/100
+                if rounded <= 0 then
+                    coroutine.yield()
+                    goto coroutine_start
+                end
+                
+                if rounded >= 0.6 then
+                    coroutine.yield()
+                    goto coroutine_start
+                end
+                
+                local expandAnimation = math.easeOutCubic(math.clamp(6-openFraction*2.25,0,1))
+                
+                local animSin = isOpening and math.clamp(-3+math.sin(math.rad(openFraction*90))*4,0,1) or 0
+                
+                local offset = math.easeInOutSine(math.clamp(1-openFraction/2,0,1))
+                local extrude = math.clamp(-0.5+math.sin(animSin * math.pi / 2)*1.5,0,1) * (200)
+                local expand = math.clamp(-offset*0.5+animSin*1.25,0,1)*math.clamp(extrude*5,0,1)
+                
+                newMesh = rebuildEventHorizonMesh(newMesh, puddleHolo, wasInstant and 0 or extrude, wasInstant and 0 or expand)
+                
+                goto coroutine_start
+            end))
+
+            print("models applied")
+            
+            timer.remove("applyAssets")
+        end)
+    end)
+else
+    chip():setColor(Color(0,0,0,0))
+    
+    local safeNetSendLoop = require("Nakkitsunami/libs/safenet.txt")
+    
+    local gate = prop.createGate(chip():getPos()+Vector(0,0,80), Angle(0,chip():getAngles().yaw,0), address)
+    
+    local ring = gate.ring
+    
+    local send = nil
+    timer.create("networkEntities",0.5,0,function()
+        if not (gate and isValid(gate.ent)) then return end
+        if send == nil then
+            send = {
+                gate.ent,
+                gate.ring
+            }
+            
+            for k, chevron in pairs(gate.chevrons) do
+                send[#send+1] = chevron
+            end
+        end
+        
+        for _, ent in pairs(send) do
+            if not isValid(ent) then return end
+        end
+        
+        safeNetSendLoop(send)
+    end)
+    
+    hook.add("PlayerSay", "", function(ply, text, teamChat)
+        if ply ~= owner() then return end
+        local ex = string.explode(" ", text)
+        
+        local ret = nil
+        if text:sub(1,1) == "." then
+            ret = ""
+        end
+        
+        if not (gate and isValid(gate.ent)) then
+            return
+        end
+        local dist = math.round((gate.ent:getPos()-owner():getEyePos()):getLength()/38.4,0)
+        if dist > 12 then return end
+        
+        local command = ex[1]
+        if command == ".dial" then
+            local addressString = ex[2]
+            if addressString == nil then return "" end
+            
+            local address = string.explode(",", addressString)
+            
+            print("Dialing to: "..addressString)
+            
+            gate:dialToAddress(address,ex[3] == "true" or ex[3] == "1",ex[4] == "true" or ex[4] == "1")
+            return ""
+        elseif command == ".close" then
+            gate:close()
+            print("Closing gate")
+            return ""
+        elseif command == ".address" then
+            if ex[2] then
+                local addressString = ex[2]
+                if addressString == nil then return "" end
+                
+                local address = string.explode(",", addressString)
+                
+                gate:setAddress(address)
+                local short, full = addressToString(address)
+                print("Setting address to: "..full)
+            else
+                local short, full = addressToString(gate.address)
+                print("This gate's address is "..full)
+            end
+            return ""
+        end
+        
+        return ret
+    end)
+end

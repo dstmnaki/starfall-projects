@@ -1,0 +1,823 @@
+--@name Nakkitsunami/Pegasus_Project/classes/c_stargate.txt
+--@author Nakkitsunami
+--@shared
+--@include Nakkitsunami/libs/entSpawnQueue.txt
+
+local chevronOrder = {
+    1,2,3,6,7,8,4,5,9
+}
+
+function getGlyph(angle)
+    local isNegative = angle < 0
+    local isAbove360 = angle > 360
+    local value = math.round(40*((angle + (isAbove360 and -360 or (isNegative and 360 or 0)))/360),0)
+    return math.clamp(value,0,39)
+end
+function addressToString(address)
+    local short = table.concat(address, ",", 1, #address-1)
+    local full = table.concat(address, ",", 1, #address)
+    return short, full
+end
+
+if SERVER then
+    require("Nakkitsunami/libs/entSpawnQueue.txt")
+    local gate = class("PegasusProject_Gate")
+    local gates = {}
+    local gateID = 1
+    
+    function gate:desiredGlyph(index)
+        return self.desiredChevrons[index]
+    end
+    
+    function gate:close(wasMidDial)
+        if self.isInvalid then return end
+        
+        self.manualDialPointOfOrigin = -1
+        self.encodedManualDialPointOfOrigin = 0
+        self.isManualDialing = false
+        self.isEncoding = false
+        
+        if #self.desiredChevrons == 0 then return end
+        self.ringTargetAngle = self.ringCurrentAngle + self.ringCurrentSpeed * ((self.ringDirection >= 0) and 1 or -1)
+        
+        if wasMidDial == nil then
+            wasMidDial = self.isDialing or #self.encodedChevrons > 0
+        end
+        
+        if self.isOpen then
+            wasMidDial = false
+        end
+        
+        self.isOpen = false
+        
+        self.isDialing = false
+        
+        hook.runRemote(nil,"IO_IsDialing",0)
+        
+        net.start("close")
+        net.writeBool(wasMidDial)
+        net.send(find.allPlayers(),false)
+        
+        hook.runRemote(nil,"close",self.address)
+        self.dialedGateChip = nil
+        timer.simple(0.25,function()
+            hook.runRemote(nil,"IO_GetEncodedChevrons",self.encodedChevrons)
+        end)
+        self.encodedChevrons = {}
+        self.desiredChevrons = {}
+        self.seat:lock()
+    end
+    
+    function gate:attemptDial(address,instant)
+        if self.isInvalid then return end
+        if not address then
+            address = self.encodedChevrons
+        else
+            self.encodedChevrons = address
+        end
+        
+        self.isDialing = false
+        
+        local canDial = address[#address] == self.encodedChevrons[#self.encodedChevrons]
+        if self.isManualDialing then
+            if self.manualDialPointOfOrigin ~= self.encodedManualDialPointOfOrigin then
+                canDial = false
+            end
+        end
+        if canDial and address == self.address then
+            canDial = false
+        end
+        
+        if canDial and address[#address] ~= self.address[#self.address] then
+            canDial = false
+        end
+        
+        if canDial then
+            hook.runRemote(nil,"attemptDial",address,instant or false,self.address,self.ent)
+            timer.simple(1,function()
+                if self.isOpen then return end
+                self:close(true)
+            end)
+        else
+            self:close(true)
+        end
+    end
+    
+    function gate:dial(address,instant)
+        if self.isInvalid then return end
+        if not address then
+            address = self.encodedChevrons
+        else
+            self.encodedChevrons = address
+        end
+        
+        self.desiredChevrons = address
+        
+        self.isDialing = false
+        self.isOpen = true
+        
+        hook.runRemote(nil,"IO_GetEncodedChevrons",address)
+        
+        net.start("openSound")
+        net.writeBool(instant or false)
+        net.send(find.allPlayers(),false)
+        self.seat:unlock()
+    end
+    
+    function gate:checkIfExists()
+        hook.runRemote(nil,"checkIfExists",self.address)
+    end
+    
+    function gate:setTargetAngle(glyphIndex)
+        if self.isInvalid then return end
+        if #self.desiredChevrons == 0 then return end
+        
+        net.start("rollSound")
+        net.writeBool(true)
+        net.send(find.allPlayers(),false)
+        
+        local newTarget = 360/40*(glyphIndex-1)
+        local CurrentAngle = self.ringCurrentAngle % 360
+        newTarget = newTarget % 360
+        
+        local Direction = self.ringDirection
+        
+        if Direction == 1 and newTarget <= CurrentAngle then
+            newTarget = newTarget + 360
+        elseif Direction == -1 and newTarget >= CurrentAngle then
+            newTarget = newTarget - 360
+        end
+        
+        if self.isDialing ~= true then
+            self.isDialing = true
+            hook.runRemote(nil,"IO_IsDialing",1)
+        end
+        self.isEncoding = false
+        
+        self.ringTargetAngle = newTarget
+        self.ringIsMoving = true
+        self.ringCurrentAngle = CurrentAngle
+    end
+    
+    function gate:encodeChevron()
+        if self.isInvalid then return end
+        if #self.desiredChevrons == 0 then return end
+        if self.isEncoding then return end
+        
+        self.isEncoding = true
+        
+        local thisGlyph = getGlyph(self.ringCurrentAngle)+1
+        
+        local index = #self.encodedChevrons+1
+        self.encodedChevrons[index] = thisGlyph
+        
+        local isLockingChevron = index == #self.desiredChevrons
+        if self.isManualDialing then
+            if self.manualDialPointOfOrigin == thisGlyph then
+                isLockingChevron = true
+                self.encodedManualDialPointOfOrigin = thisGlyph
+            else
+                isLockingChevron = false
+            end
+        end
+        
+        net.start("encodeChevron")
+        net.writeBool(isLockingChevron)
+        
+        self.ringDirection = self.ringDirection == 1 and -1 or 1
+        
+        if isLockingChevron then
+            if self.isManualDialing ~= true then
+                timer.simple(0.9,function()
+                    self.ringIsMoving = false
+                    self.isEncoding = false
+                    timer.simple(0.65,function()
+                        self:attemptDial(self.encodedChevrons)
+                    end)
+                end)
+            else
+                timer.simple(0.9,function()
+                    self.ringIsMoving = false
+                    self.isEncoding = false
+                end)
+                net.writeUInt(-1, 4)
+            end
+            net.send(find.allPlayers(),false)
+        else
+            net.writeUInt(index, 4)
+            net.send(find.allPlayers(),false)
+            
+            timer.simple(0.9,function()
+                self.ringIsMoving = false
+                self.isEncoding = false
+                timer.simple(0.7,function()
+                    if #self.encodedChevrons < #self.desiredChevrons then
+                        
+                        local nextGlyph = self:desiredGlyph(index+1)
+                        
+                        self:setTargetAngle(nextGlyph)
+                    end
+                end)
+            end)
+        end
+        
+        hook.runRemote(nil,"IO_GetEncodedChevrons",self.encodedChevrons)
+    end
+    
+    function gate:updateRingRotation(dt)
+        if self.isInvalid then return end
+        if not self.ringIsMoving then return end
+        if self.isEncoding then return end
+        
+        local MaxSpeed = self.ringMaxSpeed
+        local Acceleration = self.ringAcceleration
+        local EaseDistance = self.ringEaseDistance
+        
+        local TargetAngle = self.ringTargetAngle
+        local CurrentAngle = self.ringCurrentAngle
+        local CurrentSpeed = self.ringCurrentSpeed
+        
+        local remaining = math.abs(TargetAngle - CurrentAngle)
+        
+        local decel = (MaxSpeed ^ 2) / math.max(EaseDistance, 0.1)
+        
+        local brakingDist = (CurrentSpeed ^ 2) / (decel)
+        
+        if remaining <= brakingDist then
+            CurrentSpeed = math.max(CurrentSpeed - decel * dt, self.isDialing and 0.1 or 0)
+        else
+            CurrentSpeed = math.min(CurrentSpeed + Acceleration * dt, MaxSpeed)
+        end
+        
+        CurrentAngle = math.approach(CurrentAngle, TargetAngle, CurrentSpeed * dt)
+        
+        self.ring:setAngles(self.ent:localToWorldAngles(Angle(0,0,CurrentAngle)))
+        
+        self.ringMaxSpeed = MaxSpeed
+        self.ringAcceleration = Acceleration
+        self.ringEaseDistance = EaseDistance
+        
+        self.ringTargetAngle = TargetAngle
+        self.ringCurrentAngle = CurrentAngle
+        self.ringCurrentSpeed = CurrentSpeed
+        
+        if math.abs(TargetAngle - CurrentAngle) <= 0.01 then
+            self.ringCurrentAngle = TargetAngle % 360
+            self.ringCurrentSpeed = 0
+            
+            self.ringIsMoving = false
+            
+            self.ring:setAngles(self.ent:localToWorldAngles(Angle(0,0,self.ringCurrentAngle)))
+            
+            self:encodeChevron()
+        end
+    end
+    
+    function gate:dialToAddress(address,speedDial,instant)
+        if self.isInvalid then return end
+        if #self.desiredChevrons > 0 then return end
+        if table.concat(address, ",") == table.concat(self.address, ",") then
+            print("Gate can not dial itself!")
+            return
+        end
+        
+        local addressLength = #address
+        local checked = {}
+        for i = 1, addressLength do
+            if type(address[i]):lower() == "string" then
+                address[i] = tonumber(address[i])
+            end
+            local value = address[i]
+            if value <= 0 or value > 40 then
+                print("Address numbers can only be between 1 and 40!")
+                return
+            end
+            if i > 1 then
+                for i2 = 1, #checked do
+                    if checked[i2] == value then
+                        print("Dialing address can't have multiple of the same number!")
+                        return
+                    end
+                end
+            end
+            checked[i] = value
+        end
+        
+        if addressLength > 9 or addressLength < 7 then
+            print("Address has to be made from 7 to 9 different numbers!")
+            return
+        end
+        
+        self.desiredChevrons = address
+        
+        net.start("dialToAddress")
+        
+        if instant == nil then
+            instant = false
+        end
+        
+        if speedDial == nil then
+            speedDial = false
+        end
+        
+        self.ringMaxSpeed = speedDial and 60 or 35
+        self.ringAcceleration = speedDial and 60 or 40
+        
+        net.writeBool(instant)
+        
+        if instant then
+            self.encodedChevrons = address
+            
+            net.writeUInt(addressLength,4)
+            net.send(find.allPlayers(),false)
+            
+            self:attemptDial(address,instant)
+        else
+            net.send(find.allPlayers(),false)
+            
+            self.ringDirection = 1
+            
+            self:setTargetAngle(self:desiredGlyph(#self.encodedChevrons+1))
+        end
+    end
+    
+    function gate:setAddress(address)
+        self.isInvalid = false
+        self.address = address
+        self:checkIfExists()
+    end
+    
+    local remoteCallbacks = {
+        ["attemptDial"] = function(sender,thisGate,address,instant,incomingAddress,gateEnt)
+            if not (thisGate and thisGate.isStargate) then return end
+            if addressToString(address):sub(1,-2) ~= addressToString(thisGate.address):sub(1,-2) then return end
+            if thisGate.isOpen then return end
+            hook.runRemote(sender,"dialReturn",address,instant,thisGate.ent)
+            timer.simple(0.25,function()
+                thisGate.dialedGateChip = sender
+                thisGate.dialedGateEnt = gateEnt
+                thisGate:dial(incomingAddress,instant)
+                
+                net.start("dialToAddress")
+                net.writeBool(true)
+                
+                net.writeUInt(#incomingAddress,4)
+                net.send(find.allPlayers(),false)
+            end)
+        end,
+        ["dialReturn"] = function(sender,thisGate,address,instant,gateEnt)
+            if not (thisGate and thisGate.isStargate) then return end
+            thisGate.dialedGateChip = sender
+            thisGate.dialedGateEnt = gateEnt
+            thisGate:dial(address,instant)
+        end,
+        ["close"] = function(sender,thisGate,incomingAddress)
+            if not (thisGate and thisGate.isStargate) then return end
+            if addressToString(incomingAddress) ~= addressToString(thisGate.encodedChevrons) then return end
+            if not thisGate.isOpen then return end
+            thisGate:close()
+        end,
+        ["checkIfExists"] = function(sender,thisGate,address)
+            if not (thisGate and thisGate.isStargate) then return end
+            if addressToString(address) ~= addressToString(thisGate.address) then return end
+            hook.runRemote(sender,"addressExistsAlready")
+        end,
+        ["addressExistsAlready"] = function(sender,thisGate)
+            thisGate.isInvalid = true
+            print("Address exists already!")
+        end,
+        ["IO_SetNextGlyph"] = function(sender,thisGate,glyphIndex)
+            if not (thisGate and thisGate.isStargate) then return end
+            if thisGate.isOpen then return end
+            if glyphIndex <= 0 or glyphIndex > 40 then return end
+            for k, v in pairs(thisGate.desiredChevrons) do
+                if v == glyphIndex then return end
+            end
+            thisGate.desiredChevrons[#thisGate.desiredChevrons+1] = glyphIndex
+            thisGate.isManualDialing = true
+            if not thisGate.ringIsMoving then
+                thisGate:setTargetAngle(glyphIndex)
+            end
+        end,
+        ["IO_SetPOIGlyph"] = function(sender,thisGate,glyphIndex)
+            if not (thisGate and thisGate.isStargate) then return end
+            if thisGate.isOpen then return end
+            if glyphIndex <= 0 or glyphIndex > 40 then return end
+            for k, v in pairs(thisGate.desiredChevrons) do
+                if v == glyphIndex then return end
+            end
+            thisGate.desiredChevrons[#thisGate.desiredChevrons+1] = glyphIndex
+            thisGate.manualDialPointOfOrigin = glyphIndex
+            if not thisGate.ringIsMoving then
+                thisGate:setTargetAngle(glyphIndex)
+            end
+        end,
+        ["IO_EncodeChevron"] = function(sender,thisGate,glyphIndex)
+            if not (thisGate and thisGate.isStargate) then return end
+            if thisGate.isOpen then return end
+            if #thisGate.encodedChevrons >= 7 then return end
+            if glyphIndex <= 0 or glyphIndex > 40 then return end
+            for k, v in pairs(thisGate.desiredChevrons) do
+                if v == glyphIndex then return end
+            end
+            thisGate.desiredChevrons[#thisGate.desiredChevrons+1] = glyphIndex
+            thisGate.encodedChevrons[#thisGate.encodedChevrons+1] = glyphIndex
+            net.start("directEncodeChevron")
+            net.writeBool(#thisGate.encodedChevrons == 7)
+            net.writeUInt(#thisGate.encodedChevrons,4)
+            net.send(find.allPlayers(),false)
+        end,
+        ["IO_Dial"] = function(sender,thisGate,shouldDial)
+            if not (thisGate and thisGate.isStargate) then return end
+            if addressToString(thisGate.encodedChevrons) == addressToString(thisGate.address) then
+                thisGate:close()
+                return
+            end
+            if thisGate.isOpen then
+                thisGate:close()
+                return
+            end
+            if shouldDial ~= 1 then return end
+            thisGate:attemptDial(thisGate.encodedChevrons)
+        end,
+        ["IO_Close"] = function(sender,thisGate,shouldClose)
+            if not (thisGate and thisGate.isStargate) then return end
+            if shouldClose ~= 1 then return end
+            thisGate:close()
+        end,
+        ["requestRingEntity"] = function(sender,thisGate)
+            if not (thisGate and thisGate.isStargate) then return end
+            hook.runRemote(sender,"receiveRingEntity",thisGate.ring)
+        end
+    }
+    function gate:initialize(pos,ang,address)
+        local pos = pos or chip():getPos() + Vector(0,0,85)
+        local ang = ang or chip():getAngles()
+        
+        if address == nil then
+            print("Cannot create a gate without an address")
+            return
+        end
+        
+        self:setAddress(address)
+        
+        -- gate
+        
+        local rotationDir = Vector(1,0,0)
+        
+        local convexes = {}
+        function collision_add_segment(outside_width,inside_width,outside_distance,inside_distance,detail,segmentIndex)
+            
+            local bottom = Vector(outside_width,0,outside_distance)
+            local top = Vector(inside_width,0,inside_distance)
+            
+            local segmentRotation = 360/detail
+            local rotation = segmentRotation*(segmentIndex-1)
+            
+            convexes[#convexes+1] = {
+                (bottom*Vector(1,0,1)):rotateAroundAxis(rotationDir,rotation-segmentRotation/2), --back_bottom_right
+                (bottom*Vector(-1,0,1)):rotateAroundAxis(rotationDir,rotation+segmentRotation/2), --front_bottom_right
+                (bottom*Vector(1,0,1)):rotateAroundAxis(rotationDir,rotation+segmentRotation/2), --front_bottom_left
+                (bottom*Vector(-1,0,1)):rotateAroundAxis(rotationDir,rotation-segmentRotation/2), --back_bottom_left
+                (top*Vector(1,0,1)):rotateAroundAxis(rotationDir,rotation-segmentRotation/2), --back_top_right
+                (top*Vector(-1,0,1)):rotateAroundAxis(rotationDir,rotation+segmentRotation/2), --front_top_right
+                (top*Vector(1,0,1)):rotateAroundAxis(rotationDir,rotation+segmentRotation/2), --front_top_left
+                (top*Vector(-1,0,1)):rotateAroundAxis(rotationDir,rotation-segmentRotation/2) --back_top_left
+            }
+        end
+        for i = 1, 10 do
+            collision_add_segment(
+                10, --outside_width
+                3, --inside_width
+                142, --outside_distance
+                106, --inside_distance
+                10, -- detail
+                i -- segmentIndex
+            )
+        end
+        
+        spawnQueue.addEnt({self,pos,ang,convexes},function(gateTable,pos,ang,convexes)
+            local gateEnt = prop.createCustom(pos, ang, convexes, true)
+            gateEnt:setPhysMaterial("Metal")
+            gateEnt:enableDrag(false)
+            gateEnt:setMass(6000)
+            gateEnt:setColor(Color(255,255,255,0))
+            gateEnt:doNotDuplicate(false)
+            
+            gateEnt:setMaterial("Models/effects/vol_light001")
+            self.ent = gateEnt
+            
+            -- ring
+            
+            local ring = hologram.create(gateEnt:getPos(), gateEnt:getAngles(), "models/hunter/blocks/cube025x025x025.mdl", Vector())
+            ring:setParent(gateEnt)
+            
+            self.ring = ring
+            
+            -- chevrons
+            
+            self.chevrons = {}
+            for i = 1, 9 do
+                local rotation = 360/9*i
+                
+                local chevron = hologram.create(gateEnt:getPos(), gateEnt:localToWorldAngles(Angle(0,0,-rotation)), "models/hunter/blocks/cube025x025x025.mdl", Vector())
+                chevron:setParent(gateEnt)
+                
+                
+                self.chevrons[i] = chevron
+            end
+            
+            spawnQueue.addEnt({self,gateEnt},function(gateTable,gateEnt)
+                local seat = prop.createSeat(gateEnt:getPos(), gateEnt:localToWorldAngles(Angle(90,180,0)), "models/hunter/blocks/cube4x4x05.mdl", true)
+                seat:doNotDuplicate(false)
+                seat:setNocollideAll(true)
+                seat:setNoDraw(true)
+                seat:setSolid(false)
+                seat:setColor(Color(255,255,255,0))
+                seat:setMaterial("Models/effects/vol_light001")
+                seat:lock()
+                
+                self.seat = seat
+            end)
+        end)
+        
+        -- default parameters
+        
+        self.lastThink = timer.systime()
+        self.lastDialWasInstant = false
+        
+        self.ringMaxSpeed     = 35
+        self.ringAcceleration = 40
+        self.ringEaseDistance = 360/40*5
+        
+        self.ringCurrentAngle = 0
+        self.ringTargetAngle  = 0
+        self.ringDirection    = 1
+        self.ringCurrentSpeed = 0
+        self.ringIsMoving     = false
+        
+        self.isDialing        = false
+        self.isOpen           = false
+        
+        self.encodedChevrons  = {}
+        self.desiredChevrons  = {}
+        
+        self.isInvalid        = false
+        self.isStargate       = true
+        self.lastGlyph        = 999
+        
+        self.manualDialPointOfOrigin = -1
+        self.encodedManualDialPointOfOrigin = 0
+        self.isManualDialing = false
+        
+        -- add to gates table
+        
+        local thisID = gateID
+        gateID = gateID + 1
+        
+        self.id = thisID
+        gates[thisID] = self
+        
+        -- start think hook
+        
+        local hookName = "PegasusProject_Gate:Think_"..thisID
+        printConsole("hook created with name: "..hookName)
+        hook.add("Think", hookName, coroutine.wrap(function()
+            ::coroutine_start::
+            coroutine.wait(1/25)
+            if cpuUsed() > cpuMax() * 0.25 then
+                coroutine.yield()
+            end
+            
+            -- delta time updater
+            
+            local systime = timer.systime()
+            local dt = systime - self.lastThink
+            self.lastThink = systime
+            
+            self:updateRingRotation(dt)
+            
+            
+            local currentGlyph = getGlyph(self.ringCurrentAngle)+1
+            
+            if self.lastGlyph ~= currentGlyph then
+                self.lastGlyph = currentGlyph
+                
+                hook.runRemote(nil,"IO_GetCurrentGlyph",currentGlyph)
+            end
+            local gateEnt = self.ent
+            local seat = self.seat
+            local dialedGateEnt = self.dialedGateEnt
+            if isValid(seat) then
+                local driver = seat:getDriver()
+                if isValid(driver) then
+                    local driverOBB = Vector(20,20,0)/2
+                    if seat.hasDriver ~= true then
+                        seat.hasDriver = true
+                        seat.movedCT = systime
+                    end
+                    local targetEnt = isValid(dialedGateEnt) and dialedGateEnt or gateEnt
+                    local targetPos = targetEnt:localToWorld(Vector(25,0,0))
+                    local tr = trace.hull(targetPos, targetPos-Vector(0,0,60), -driverOBB, driverOBB, function(ent)
+                        for k, v in pairs({seat,gateEnt,targetEnt,gateEnt}) do
+                            if ent == v then return false end
+                        end
+                        if ent:isVehicle() then return false end
+                        return true
+                    end)
+                    seat:setPos(tr.HitPos+Vector(0,0,1))
+                    seat:setAngles(targetEnt:getAngles())
+                    if systime-seat.movedCT > 0.1 then
+                        seat:ejectDriver()
+                    end
+                else
+                    if seat.hasDriver ~= false then
+                        seat.hasDriver = false
+                    end
+                    if self.isOpen then
+                        seat:setSolid(true)
+                    else
+                        seat:setSolid(false)
+                    end
+                    seat:setPos(self.isOpen and gateEnt:getPos() or Vector())
+                    seat:setAngles(gateEnt:localToWorldAngles(Angle(90,180,0)))
+                end
+            end
+            goto coroutine_start
+        end))
+        
+        hookName = "PegasusProject_Gate:Remote_"..thisID
+        printConsole("hook created with name: "..hookName)
+        hook.add("Remote", hookName, function(sender, owner, ...)
+            if sender == chip() then return end
+            local message = {...}
+            local header = message[1]
+            if not header then return end
+            local callback = remoteCallbacks[header]
+            
+            local params = {sender,self}
+            if #message > 1 then
+                for i, value in pairs(message) do
+                    if i == 1 then continue end
+                    params[#params+1] = value
+                end
+            end
+            timer.simple(0.25,function()
+                if callback then callback(unpack(params)) end
+            end)
+        end)
+        
+        return self
+    end
+    
+    function gate:entIndex()
+        return self.id
+    end
+    
+    function gate:remove()
+        
+        -- remove gate's think hook
+        
+        local gateID = self:entIndex()
+        
+        local hookName = "PegasusProject_Gate:Think_"..gateID
+        printConsole("hook removed with name: "..hookName)
+        hook.remove("Think",hookName)
+        
+        hookName = "PegasusProject_Gate:Remote_"..gateID
+        printConsole("hook removed with name: "..hookName)
+        hook.remove("Remote",hookName)
+        
+        -- remove chevron holos
+        
+        for i, chevron in pairs(self.chevrons) do
+            if isValid(chevron) then
+                chevron:remove()
+                print("chevron "..i.." removed")
+            end
+        end
+        
+        -- remove ring holo
+        
+        local ringEnt = self.ring
+        if isValid(ringEnt) then
+            ringEnt:remove()
+            print("ring removed")
+        end
+        
+        -- remove seat
+        
+        local seat = self.seat
+        if isValid(seat) then
+            seat:remove()
+            print("seat removed")
+        end
+        
+        -- remove gate entity
+        
+        local gateEnt = self.ent
+        if isValid(gateEnt) then
+            gateEnt:remove()
+            print("gate removed")
+        end
+        -- technicly i should be able to run this and the holos would get removed automatically
+        -- but i'm doing it like this just in case
+        
+        -- remove the entry from gates table
+        
+        gates[gateID] = nil
+    end
+    
+    prop.createGate = gate
+else
+    -- client
+    
+    net.receive("close",function()
+        local wasMidDial = net.readBool()
+        
+        if closeSound then closeSound(wasMidDial) end
+        if rollSound then rollSound(false) end
+        
+        timer.simple(1,function()
+            if chevronsActive then chevronsActive(false) end
+        end)
+    end)
+    
+    net.receive("openSound",function()
+        local isInstant = net.readBool()
+        
+        if isInstant then
+            if instantOpenSound then instantOpenSound() end
+        else
+            if openSound then openSound() end
+        end
+    end)
+    
+    net.receive("rollSound",function()
+        local shouldPlay = net.readBool()
+        if rollSound then rollSound(shouldPlay) end
+    end)
+    
+    net.receive("encodeChevron",function()
+        local isLockingChevron = net.readBool()
+        
+        if chevronOpenAnim then chevronOpenAnim(9,true) end
+        
+        if chevronLockSound then chevronLockSound() end
+        if rollSound then rollSound(false) end
+        
+        timer.simple(0.9,function()
+            if chevronOpenAnim then chevronOpenAnim(9,false) end
+        end)
+        
+        if isLockingChevron then
+            timer.simple(0.4,function()
+                if chevronActive then chevronActive(9,true) end
+            end)
+        else
+            local targetChevronID = net.readUInt(4)
+            if targetChevronID ~= nil and targetChevronID ~= -1 then
+                timer.simple(0.4,function()
+                    if chevronActive then chevronActive(9,true) end
+                    
+                    if chevronActive then chevronActive(chevronOrder[targetChevronID],true) end
+                    
+                    timer.simple(1,function()
+                        if chevronActive then chevronActive(9,false) end
+                    end)
+                end)
+            end
+        end
+    end)
+    
+    net.receive("directEncodeChevron",function()
+        local isLockingChevron = net.readBool()
+        
+        if chevronEncodeSound then chevronEncodeSound() end
+        
+        if isLockingChevron then
+            if chevronActive then chevronActive(9,true) end
+        else
+            local targetChevronID = net.readUInt(4)
+            if targetChevronID ~= nil and targetChevronID ~= -1 then
+                if chevronActive then chevronActive(chevronOrder[targetChevronID],true) end
+            end
+        end
+    end)
+    
+    net.receive("dialToAddress",function()
+        if rollSound then rollSound(false) end
+        
+        local isInstant = net.readBool()
+        if isInstant then
+            local addressLength = net.readUInt(4)
+            
+            for i = 1, addressLength-1 do
+                local chevron = chevronOrder[i]
+                
+                if chevronActive then chevronActive(chevron,true) end
+            end
+            if chevronActive then chevronActive(9,true) end
+        end
+    end)
+end

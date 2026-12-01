@@ -1,0 +1,387 @@
+--@name Nakkitsunami/Pegasus_Project/classes/c_dhd.txt
+--@author Nakkitsunami
+--@shared
+--@include Nakkitsunami/libs/entSpawnQueue.txt
+
+function addressToString(address)
+    return table.concat(address, ",")
+end
+
+local remappedGlyphs = {}
+local tempTable = {
+    1001,
+    33,
+    14,
+    15,
+    18,
+    6,
+    4,
+    36,
+    17,
+    25,
+    12,
+    10,
+    1000,
+    31,
+    20,
+    23,
+    32,
+    30,
+    2,
+    16,
+    1,
+    13,
+    3,
+    29,
+    5,
+    34,
+    28,
+    37,
+    24,
+    7,
+    22,
+    38,
+    19,
+    26,
+    9,
+    21,
+    35,
+    11,
+    8,
+    27,
+}
+
+for i, v in pairs(tempTable) do
+    if v > 100 then continue end
+    remappedGlyphs[v] = i
+end
+
+if SERVER then
+    require("Nakkitsunami/libs/entSpawnQueue.txt")
+    
+    local dhd = class("PegasusProject_DHD")
+    local dhds = {}
+    local dhdID = 1
+    
+    local mainChip = nil
+    
+    local isKeyDownPlyTable = {}
+    
+    local remoteCallbacks = {
+        ["close"] = function(sender,thisDHD)
+            if not (thisDHD and thisDHD.isDHD) then return end
+            if not isValid(mainChip) then return end
+            if sender ~= mainChip then return end
+            thisDHD.encodedChevrons = {}
+            
+            for k, ent in pairs(thisDHD.buttons) do
+                ent.isDown = false
+            end
+            
+            net.start("deActivateAllButtons")
+            net.send(find.allPlayers(),false)
+        end,
+        ["IO_GetEncodedChevrons"] = function(sender,thisDHD,encodedChevrons)
+            if not (thisDHD and thisDHD.isDHD) then return end
+            if not isValid(mainChip) then return end
+            if sender ~= mainChip then return end
+            thisDHD.encodedChevrons = encodedChevrons
+            
+            if #encodedChevrons == 0 then
+                for k, ent in pairs(thisDHD.buttons) do
+                    ent.isDown = false
+                end
+                
+                return
+            end
+            
+            for k, ent in pairs(thisDHD.buttons) do
+                if ent.index == 0 then continue end
+                ent.isDown = true
+            end
+            
+            net.start("activateButtons")
+            net.writeTable(encodedChevrons)
+            net.send(find.allPlayers(),false)
+        end
+    }
+    
+    timer.create("findGate",1,0,function()
+        if isValid(mainChip) then return end
+        local constraints = constraint.getTable(chip())
+        for _, const in pairs(constraints) do
+            local type = const.Type
+            if type ~= "NoCollide" then continue end
+            if const.Ent1 ~= chip() then
+                mainChip = const.Ent1
+            else
+                mainChip = const.Ent2
+            end
+            break
+        end
+        
+        if not isValid(mainChip) then return end
+        
+        print("Main chip linked")
+    end)
+    
+    function dhd:activateButton(index,bool)
+        if not isValid(mainChip) then return end
+        if index == 0 then
+            hook.runRemote(mainChip,"IO_Dial",1)
+            
+            for k, ent in pairs(self.buttons) do
+                if ent.index == 0 then continue end
+                ent.isDown = true
+            end
+            
+        else
+            self.encodedChevrons[#self.encodedChevrons+1] = index
+            hook.runRemote(mainChip,"IO_EncodeChevron",remappedGlyphs[index])
+            
+            net.start("activateButton")
+            net.writeUInt(index,6)
+            net.writeBool(bool)
+            net.send(find.allPlayers(),false)
+        end
+    end
+    
+    function dhd:initialize(pos,ang)
+        local pos = pos or chip():getPos()
+        local ang = ang or chip():getAngles()
+        
+        -- dhd
+        
+        local convexes = {}
+        function collision_add_rect(back_right_bottom,front_right_bottom,front_left_bottom,back_left_bottom,
+            back_right_top,front_right_top,front_left_top,back_left_top)
+            
+            convexes[#convexes+1] = {
+                back_right_bottom,front_right_bottom,front_left_bottom,back_left_bottom,
+                back_right_top,front_right_top,front_left_top,back_left_top,
+            }
+        end
+        function collision_add_rect_simple(back_bottom,front_bottom,
+            back_top,front_top)
+            
+            collision_add_rect(back_bottom,front_bottom,front_bottom*Vector(1,-1,1),back_bottom*Vector(1,-1,1),
+            back_top,front_top,front_top*Vector(1,-1,1),back_top*Vector(1,-1,1))
+        end
+        
+        collision_add_rect_simple(
+            Vector(-12,-13,0),Vector(15,-15,0),
+            Vector(-18,-18,38),Vector(18,-18,43)
+        )
+        
+        spawnQueue.addEnt({self,pos,ang,convexes},function(dhdTable,pos,ang,convexes)
+            local dhdEnt = prop.createCustom(pos, ang, convexes, true)
+            dhdEnt:setPhysMaterial("Metal")
+            dhdEnt:enableDrag(false)
+            dhdEnt:setMass(6000)
+            dhdEnt:setColor(Color(255,255,255,0))
+            dhdEnt:doNotDuplicate(false)
+            
+            dhdEnt:setMaterial("Models/effects/vol_light001")
+            self.ent = dhdEnt
+            
+            for i = 1, 19 do
+                spawnQueue.addEnt({self,dhdEnt,360/19*(i+5)},function(dhdTable,dhdEnt,rotation)
+                    local button = prop.create(dhdEnt:localToWorld(Vector(-0.35,0,43.75)+
+                    Vector(-15,0,-1.9):getRotated(Angle(0,-rotation,0)):getRotated(Angle(-10.5,0,0))),
+                    dhdEnt:localToWorldAngles(
+                    Angle(-9,0,0):rotateAroundAxis(Vector(0,0,1),-rotation):rotateAroundAxis(Vector(0,1,0),-10.5)), "models/sprops/rectangles/size_1/rect_3x6x3.mdl", true)
+                    button:setParent(dhdEnt)
+                    button:doNotDuplicate(false)
+                    button:setNocollideAll(true)
+                    button:setColor(Color(255,255,255,0))
+                    button:setMaterial("Models/effects/vol_light001")
+                    button.isDHDButton = true
+                    button.index = i
+                    
+                    dhdTable.buttons[#dhdTable.buttons+1] = button
+                end)
+            end
+            for i = 1, 19 do
+                spawnQueue.addEnt({self,dhdEnt,360/19*(i+5)},function(dhdTable,dhdEnt,rotation)
+                    local button = prop.create(dhdEnt:localToWorld(Vector(-0.35,0,43.75)+
+                    Vector(-8,0,0.15):getRotated(Angle(0,-rotation,0)):getRotated(Angle(-10.5,0,0))),
+                    dhdEnt:localToWorldAngles(
+                    Angle(-9,0,0):rotateAroundAxis(Vector(0,0,1),-rotation):rotateAroundAxis(Vector(0,1,0),-10.5)), "models/sprops/rectangles/size_1/rect_3x6x3.mdl", true)
+                    button:setParent(dhdEnt)
+                    button:doNotDuplicate(false)
+                    button:setNocollideAll(true)
+                    button:setColor(Color(255,255,255,0))
+                    button:setMaterial("Models/effects/vol_light001")
+                    button.isDHDButton = true
+                    button.index = 19+i
+                    dhdTable.buttons[#dhdTable.buttons+1] = button
+                end)
+            end
+            spawnQueue.addEnt({self,dhdEnt},function(dhdTable,dhdEnt)
+                local button = prop.create(dhdEnt:localToWorld(Vector(-0.1,0,43)),
+                dhdEnt:getAngles(), "models/sprops/geometry/sphere_12.mdl", true)
+                button:setParent(dhdEnt)
+                button:doNotDuplicate(false)
+                button:setNocollideAll(true)
+                button:setColor(Color(255,255,255,0))
+                button:setMaterial("Models/effects/vol_light001")
+                button.isDHDButton = true
+                button.index = 0
+                dhdTable.buttons[#dhdTable.buttons+1] = button
+                
+                print("dhd buttons spawned")
+            end)
+        end)
+        
+        self.buttons = {}
+        
+        -- default parameters
+        
+        self.lastThink = timer.systime()
+        self.isOpen           = false
+        self.encodedChevrons  = {}
+        self.isDHD            = true
+        
+        local index = 1
+        
+        -- add to dhds table
+        
+        local thisID = dhdID
+        dhdID = dhdID + 1
+        
+        self.id = thisID
+        dhds[thisID] = self
+        
+        -- start think hook
+        
+        local hookName = "PegasusProject_DHD:Think_"..thisID
+        printConsole("hook created with name: "..hookName)
+        hook.add("Think", hookName, coroutine.wrap(function()
+            ::coroutine_start::
+            coroutine.wait(1/25)
+            if cpuUsed() > cpuMax() * 0.25 then
+                coroutine.yield()
+            end
+            
+            -- delta time updater
+            
+            local systime = timer.systime()
+            local dt = systime - self.lastThink
+            self.lastThink = systime
+            
+            if #self.encodedChevrons == 0 then
+                for k, ent in pairs(self.buttons) do
+                    ent.isDown = false
+                end
+            end
+            for k, v in pairs(isKeyDownPlyTable) do
+                if isValid(k) and k:keyDown(IN_KEY.USE) then continue end
+                isKeyDownPlyTable[k] = nil
+            end
+            goto coroutine_start
+        end))
+        
+        local hookName = "PegasusProject_DHD:PlayerUse_"..thisID
+        printConsole("hook created with name: "..hookName)
+        hook.add("PlayerUse", hookName, function(ply,ent)
+            if not isValid(mainChip) then return end
+            if ent.isDHDButton ~= true then return end
+            if isKeyDownPlyTable[ply] == true then return end
+            isKeyDownPlyTable[ply] = true
+            
+            local buttonIndex = ent.index
+            
+            if #self.encodedChevrons >= 7 and buttonIndex ~= 0 then return end
+            
+            if ent.isDown ~= true then
+                if buttonIndex ~= 0 then
+                    ent.isDown = true
+                end
+                self:activateButton(buttonIndex,true)
+            end
+        end)
+        
+        hookName = "PegasusProject_DHD:Remote_"..thisID
+        printConsole("hook created with name: "..hookName)
+        hook.add("Remote", hookName, function(sender, owner, ...)
+            if sender == chip() then return end
+            local message = {...}
+            local header = message[1]
+            if not header then return end
+            local callback = remoteCallbacks[header]
+            
+            local params = {sender,self}
+            if #message > 1 then
+                for i, value in pairs(message) do
+                    if i == 1 then continue end
+                    params[#params+1] = value
+                end
+            end
+            timer.simple(0.25,function()
+                if callback then callback(unpack(params)) end
+            end)
+        end)
+        
+        return self
+    end
+    
+    function dhd:entIndex()
+        return self.id
+    end
+    
+    function dhd:remove()
+        
+        -- remove dhd's think hook
+        
+        local dhdID = self:entIndex()
+        
+        local hookName = "PegasusProject_Gate:Think_"..dhdID
+        printConsole("hook removed with name: "..hookName)
+        hook.remove("Think",hookName)
+        
+        hookName = "PegasusProject_Gate:Remote_"..dhdID
+        printConsole("hook removed with name: "..hookName)
+        hook.remove("Remote",hookName)
+        
+        hookName = "PegasusProject_Gate:PlayerUse_"..dhdID
+        printConsole("hook removed with name: "..hookName)
+        hook.remove("PlayerUse",hookName)
+        
+        -- remove dhd entity
+        
+        local dhdEnt = self.ent
+        if isValid(dhdEnt) then
+            dhdEnt:remove()
+            print("dhd removed")
+        end
+        
+        -- remove the entry from dhds table
+        
+        dhds[dhdID] = nil
+    end
+    
+    prop.createDHD = dhd
+else
+    -- client
+    
+    net.receive("activateButton", function(len, ply)
+        local index = net.readUInt(6)
+        local bool = net.readBool()
+        if highlightButton then highlightButton(index,bool) end
+    end)
+    net.receive("deActivateAllButtons", function(len, ply)
+        if highlightButton then
+            for i = 0, 38 do
+                 highlightButton(i,false)
+            end
+        end
+        highlightButton(0,false)
+    end)
+    net.receive("activateButtons", function(len, ply)
+        local address = net.readTable()
+        for k, v in pairs(address) do
+            highlightButton(table.keyFromValue(remappedGlyphs, v),true)
+        end
+        highlightButton(0,true)
+    end)
+end

@@ -1,0 +1,63 @@
+--@name Nakkitsunami/Pegasus_Project/gateControlChip.txt
+--@author Nakkitsunami
+--@server
+--@include Nakkitsunami/libs/wireProxyLib.txt
+require("Nakkitsunami/libs/wireProxyLib.txt")
+
+local mainChip = nil
+
+timer.create("findGate",1,0,function()
+    if isValid(mainChip) then return end
+    local constraints = constraint.getTable(chip())
+    for _, const in pairs(constraints) do
+        local type = const.Type
+        if type ~= "NoCollide" then continue end
+        if const.Ent1 ~= chip() then
+            mainChip = const.Ent1
+        else
+            mainChip = const.Ent2
+        end
+        break
+    end
+    
+    if not isValid(mainChip) then return end
+    
+    print("Main chip linked")
+    
+    wireProxy.setMainChip(mainChip)
+end)
+
+wireProxy.registerInputs(
+    {
+        "IO_SetNextGlyph",
+        "IO_SetPOIGlyph",
+        "IO_Dial",
+        "IO_Close",
+    },{
+        "Number",
+        "Number",
+        "Number",
+        "Number",
+    },{
+        "Select next chevron target",
+        "Select Point of Origin target",
+        "Attemp dialing the gate",
+        "Attempt closing the gate",
+    }
+)
+
+wireProxy.registerOutputs(
+    {
+        "IO_GetCurrentGlyph",
+        "IO_GetEncodedChevrons",
+        "IO_IsGateOpen",
+    },{
+        "Number",
+        "Table",
+        "Number",
+    },{
+        "Current glyph",
+        "Currently encoded chevrons",
+        "Is gate open or not",
+    }
+)
