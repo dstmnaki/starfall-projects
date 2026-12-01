@@ -1,0 +1,18 @@
+--@author katsu
+--@client
+
+local loaded = {}
+net.receive("kl:exemg_relay",function()
+    local remoteID = net.readUInt(13)
+
+    net.readExecutable(function(exe)
+        local hash = exe:getHash()
+        if loaded[hash] then return end
+        loaded[hash] = true
+
+        local remoteEnt = entity(remoteID)
+        if not isValid(remoteEnt) then return end
+        exe:run(remoteEnt)
+        exe:destroy()
+    end)
+end)

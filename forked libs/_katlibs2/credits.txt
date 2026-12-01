@@ -1,0 +1,7 @@
+All credits to Ember/Katsu
+https://github.com/charredember/_katlibs2
+
+my fork has some minor fixes
+ember moved on from starfall and has since left this library be as is
+this repo contains mostly only changed files, tho some required ones for my projects are also packed here
+check out the original repo for the rest

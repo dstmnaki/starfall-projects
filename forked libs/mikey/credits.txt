@@ -1,0 +1,5 @@
+Mikey's temporary fix for client side holos that get unrendered permanently if the entity is outside client's pvs
+unreleased outside copy pasted code on starfall discord
+
+i've been granted perms to pack this to builds i make
+tho hopefully this issue gets fixed in the future and this lib isn't needed

@@ -1,0 +1,22 @@
+--@name Mikey/libs/holofixer_library.txt
+--@author Mikey
+--@shared
+if SERVER then return end
+
+DEBUG = true
+
+hook.add( "NetworkEntityCreated", "FixHolograms", function(ent)
+    if ent:getClass() == "starfall_hologram" and hasPermission( "entities.setRenderProperty", ent ) then
+        ent:setNoDraw(false)
+    end
+end )
+
+--[[
+    TOP OF YOUR FILE:
+        --@include Mikey/libs/holofixer_library.txt
+        require("Mikey/libs/holofixer_library.txt")
+    
+    Just include the file at the top of your code and it should fix your client holos from disappearing :)
+    
+    This just disables nodraw on your holos when they get re-validated via PVS
+]]
