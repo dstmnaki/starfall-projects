@@ -11,12 +11,12 @@ require("Nakkitsunami/libs/assetLoader.txt")
 --@include Nakkitsunami/libs/safenet.txt
 
 if CLIENT then
-    local url = "https://www.dropbox.com/scl/fi/hicxt9ihklhv96e5vuc28/sg1dhdv2.zip?rlkey=clacg9qzdfmku2yvzmqxgpjt2&dl=0"
+    local url = "https://github.com/dstmnaki/starfall-projects/blob/main/Nakkitsunami/pegasus_project/asset%20repo/sg1dhdv2.zip"
     
     local assetsReady = false
     local output = {}
     
-    downloadAssets("sg1_dhd",http.urlDropboxToRaw(url),
+    downloadAssets("sg1_dhd",http.urlGithubToRaw(url),
         function()
             net.start("assetLoaderFeedback")
             net.writeString("Assets received, loading...")
