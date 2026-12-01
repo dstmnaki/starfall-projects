@@ -1,3 +1,4 @@
+```
 required libs can be found here
 https://github.com/dstmnaki/starfall-projects/tree/main/forked%20libs
 
@@ -10,3 +11,4 @@ current commands:
 .close - closes a gate if open, halts if dialing
 
 expect bugs, this is work in progress
+```
