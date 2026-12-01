@@ -15,12 +15,12 @@ require("Mikey/libs/holofixer_library.txt")
 local address = {27,19,8,17,4,36,3}
 
 if CLIENT then
-    local url = "https://www.dropbox.com/scl/fi/e5ptlqftatqwqj8sc0lvk/sg1gatev3.zip?rlkey=yif99bij6mozbbmu6l0xk2rrg&dl=0"
+    local url = "https://github.com/dstmnaki/starfall-projects/blob/main/Nakkitsunami/pegasus_project/asset%20repo/sg1gatev3.zip"
     
     local assetsReady = false
     local output = {}
     
-    downloadAssets("sg1_stargate",http.urlDropboxToRaw(url),
+    downloadAssets("sg1_stargate",http.urlGithubToRaw(url),
         function()
             net.start("assetLoaderFeedback")
             net.writeString("Assets received, loading...")
