@@ -1,0 +1,474 @@
+--@name Moai Statue
+--@author Nakkitsunami
+--@client
+--@model models/props_combine/breenbust.mdl
+
+local lookTimerLength = 2
+
+local holoModel = hologram.create(chip():getPos(), chip():getAngles(), chip():getModel(), Vector(1))
+holoModel:setParent(chip())
+holoModel:setNoDraw(true)
+
+local w, h = render.getGameResolution()
+local baseFOV = player():getFOV()
+local viewBox = hologram.create(chip():getPos(), Angle(), "models/hunter/blocks/cube1x1x1.mdl", Vector(-16,16,16)/48*Vector(1,w/h/(h/1080)*(baseFOV/100),w/1920*(baseFOV/100)))
+viewBox:setRenderBounds(-Vector(50),Vector(50))
+viewBox:setColor(Color(255,255,255,0))
+
+render.createRenderTarget("view")
+local viewMat = material.create("VertexLitGeneric")
+viewMat:setTextureRenderTarget("$basetexture", "view")
+viewBox:setMaterial("!"..viewMat:getName())
+viewBox:suppressEngineLighting(true)
+
+local state = 0
+local time = 0
+
+local lookTimer = 0
+local seenAlready = false
+
+local first = false
+local afterRender = nil
+
+function playSound(path)
+    if not sound.canEmitSound() then return end
+    chip():emitSound(path, 75, 100, 1, CHAN_AUTO)
+end
+
+local speech = nil
+local radio = nil
+
+chip():setNoDraw(false)
+
+local sceneTable = {
+    function(delta, eyepos, eyeang, statuepos, statueang)
+        time = time + delta
+        local frameLen = 0.8
+        local frac = time/frameLen
+        
+        local pos = eyepos
+        local ang = math.nlerpQuaternion(eyeang:getQuaternion(),(statuepos-eyepos):getAngle():getQuaternion(),math.easeOutCubic(frac)):getEulerAngle()
+        local fovMult = 1-0.2*math.easeOutSine(frac)
+        
+        afterRender = nil
+        
+        viewBox:setColor(Color(255,255,255,255))
+        
+        if frac >= 1 then
+            time = 0
+            state = state + 1
+            if radio ~= nil then
+                radio:play()
+            else
+                radio = sound.create(chip(), "music/radio1.mp3", false)
+                radio:play()
+                timer.simple(5,function()
+                    radio:setVolume(0,4)
+                end)
+                timer.simple(10,function()
+                    radio:setVolume(1,0)
+                    radio:stop()
+                end)
+            end
+        end
+        return pos, ang, fovMult
+    end,
+    function(delta, eyepos, eyeang, statuepos, statueang)
+        time = time + delta
+        local frameLen = 0.1
+        local frac = time/frameLen
+        
+        local ang = (statueang:getQuaternion()*Angle(-10,180-25,0):getQuaternion()):getEulerAngle()
+        local pos = statuepos + Vector(-60,0,5):getRotated(ang)
+        local fovMult = 1-0.2
+        
+        afterRender = function()
+            render.setColor(Color(255,255,255,100*math.sin(math.easeInSine(math.easeOutCubic(frac))*math.pi)))
+            render.drawRect(0,0,w,h)
+        end
+        if frac >= 1 then
+            time = 0
+            state = state + 1
+        end
+        return pos, ang, fovMult
+    end,
+    function(delta, eyepos, eyeang, statuepos, statueang)
+        time = time + delta
+        local frameLen = 0.15
+        local frac = time/frameLen
+        
+        local ang = (statueang:getQuaternion()*Angle(-11,180-25,0):getQuaternion()):getEulerAngle()
+        local pos = statuepos + Vector(0,0,3) + Vector(-45,0,5):getRotated(ang)
+        local fovMult = 1-0.2
+        
+        afterRender = function()
+            render.setColor(Color(255,255,255,100*math.sin(math.easeOutCubic(frac)*math.pi)))
+            render.drawRect(0,0,w,h)
+        end
+        if frac >= 1 then
+            time = 0
+            state = state + 1
+            playSound("npc/turret_floor/click1.wav")
+        end
+        return pos, ang, fovMult
+    end,
+    function(delta, eyepos, eyeang, statuepos, statueang)
+        time = time + delta
+        local frameLen = 0.2
+        local frac = time/frameLen
+        
+        local ang = (statueang:getQuaternion()*Angle(-11,180-25,0):getQuaternion()):getEulerAngle()
+        local pos = statuepos + Vector(0,0,3) + Vector(-45,0,5):getRotated(ang)
+        local fovMult = 1-0.2
+        
+        if frac >= 1 then
+            time = 0
+            state = state + 1
+        end
+        return pos, ang, fovMult
+    end,
+    function(delta, eyepos, eyeang, statuepos, statueang)
+        time = time + delta
+        local frameLen = 0.2
+        local frac = time/frameLen
+        
+        local ang = (statueang:getQuaternion()*Angle(-6,180-20,0):getQuaternion()):getEulerAngle()
+        local pos = statuepos + Vector(0,0,3) + Vector(-45,6,5):getRotated(ang)
+        local fovMult = 1-0.2
+        
+        afterRender = function()
+            render.setColor(Color(255,255,255,100*math.sin(math.easeOutCubic(frac)*math.pi)))
+            render.drawRect(0,0,w,h)
+        end
+        if frac >= 1 then
+            time = 0
+            state = state + 1
+        end
+        return pos, ang, fovMult
+    end,
+    function(delta, eyepos, eyeang, statuepos, statueang)
+        time = time + delta
+        local frameLen = 0.15
+        local frac = time/frameLen
+        
+        local ang = (statueang:getQuaternion()*Angle(-6,180-20,0):getQuaternion()):getEulerAngle()
+        local pos = statuepos + Vector(-35,2,5):getRotated(ang)
+        local fovMult = 1-0.2
+        
+        afterRender = function()
+            render.setColor(Color(255,255,255,100*math.sin(math.easeOutCubic(frac)*math.pi)))
+            render.drawRect(0,0,w,h)
+        end
+        if frac >= 1 then
+            time = 0
+            state = state + 1
+            if speech ~= nil then
+                speech:play()
+            else
+                speech = sound.create(chip(), "vo/breencast/br_welcome01.wav", false)
+                speech:setDSP(56)
+                speech:play()
+                timer.simple(5,function()
+                    speech:stop()
+                end)
+            end
+        end
+        return pos, ang, fovMult
+    end,
+    function(delta, eyepos, eyeang, statuepos, statueang)
+        time = time + delta
+        local frameLen = 0.5
+        local frac = time/frameLen
+        
+        local ang = (statueang:getQuaternion()*Angle(-6,180-20,0):getQuaternion()):getEulerAngle()
+        local pos = statuepos + Vector(-35,2,5):getRotated(ang)
+        local fovMult = 0.8-0.1*math.easeOutSine(frac)
+        
+        if frac >= 1 then
+            time = 0
+            state = state + 1
+            playSound("npc/turret_floor/click1.wav")
+        end
+        return pos, ang, fovMult
+    end,
+    function(delta, eyepos, eyeang, statuepos, statueang)
+        time = time + delta
+        local frameLen = 0.25
+        local frac = time/frameLen
+        
+        local ang = (statueang:getQuaternion()*Angle(-6,180-20,0):getQuaternion()):getEulerAngle()
+        local pos = statuepos + Vector(-35,2,5):getRotated(ang)
+        local fovMult = 0.8-0.1
+        
+        afterRender = function()
+            render.setColor(Color(255,255,255,100*math.sin(math.easeOutCubic(frac)*math.pi)))
+            render.drawRect(0,0,w,h)
+        end
+        if frac >= 1 then
+            time = 0
+            state = state + 1
+            playSound("npc/turret_floor/click1.wav")
+        end
+        return pos, ang, fovMult
+    end,
+    function(delta, eyepos, eyeang, statuepos, statueang)
+        time = time + delta
+        local frameLen = 0.25
+        local frac = time/frameLen
+        
+        local ang = (statueang:getQuaternion()*Angle(-6,180-20,0):getQuaternion()):getEulerAngle()
+        local pos = statuepos + Vector(-35,2,5):getRotated(ang)
+        local fovMult = 0.8-0.1
+        
+        if frac >= 1 then
+            time = 0
+            state = state + 1
+        end
+        return pos, ang, fovMult
+    end,
+    function(delta, eyepos, eyeang, statuepos, statueang)
+        time = time + delta
+        local frameLen = 0.3
+        local frac = time/frameLen
+        
+        local ang = (statueang:getQuaternion()*Angle(55-1*math.easeOutSine(frac),180-32+5*math.easeOutSine(frac),0):getQuaternion()):getEulerAngle()
+        local pos = statuepos + Vector(-80,15*(1-math.easeOutSine(frac)),-7+2*math.easeOutSine(frac)):getRotated(ang)
+        local fovMult = 0.8-0.1
+        
+        if frac >= 1 then
+            time = 0
+            state = state + 1
+            playSound("ambient/machines/thumper_dust.wav")
+        end
+        return pos, ang, fovMult
+    end,
+    function(delta, eyepos, eyeang, statuepos, statueang)
+        time = time + delta
+        local frameLen = 0.45
+        local frac = time/frameLen
+        
+        local ang = (statueang:getQuaternion()*Angle(55-1-8*frac,180-32+5,0):getQuaternion()):getEulerAngle()
+        local pos = statuepos + Vector(-80,0,-5+3*frac):getRotated(ang)
+        local fovMult = 0.8-0.42*math.easeInOutSine(frac)
+        
+        if frac >= 1 then
+            time = 0
+            state = state + 1
+        end
+        return pos, ang, fovMult
+    end,
+    function(delta, eyepos, eyeang, statuepos, statueang)
+        time = time + delta
+        local frameLen = 0.5
+        local frac = time/frameLen
+        
+        local ang = (statueang:getQuaternion()*Angle(55-1-8+frac-15*math.easeInCubic(frac),180-32+5,-2*frac):getQuaternion()):getEulerAngle()
+        local pos = statuepos + Vector(-80,0+math.sin(frac*math.pi)*2,-5+3-1*math.easeInCubic(frac)):getRotated(ang)
+        local fovMult = 0.8-0.42
+        
+        afterRender = function()
+            render.setColor(Color(80,165,225,70*math.sin(math.easeOutCubic(frac)*math.pi)))
+            render.drawRect(0,0,w,h)
+            
+            render.setColor(Color(0,0,0,255*math.easeInExpo(math.clamp(-1.5+frac*2.5,0,1))))
+            render.drawRect(0,0,w,h)
+        end
+        if frac >= 1 then
+            time = 0
+            state = state + 1
+        end
+        return pos, ang, fovMult
+    end,
+    function(delta, eyepos, eyeang, statuepos, statueang)
+        time = time + delta
+        local frameLen = 0.4
+        local frac = time/frameLen
+        
+        local ang = (statueang:getQuaternion()*Angle(8*frac,180-56,5*frac):getQuaternion()):getEulerAngle()
+        local ang2 = (ang:getQuaternion()*Angle(-2,-7-120*(1-math.easeOutCubic(frac)),5):getQuaternion()):getEulerAngle()
+        local pos = statuepos + Vector(-80,0,0):getRotated(ang)
+        local fovMult = 0.8-0.3
+        
+        afterRender = function()
+            render.setColor(Color(0,0,0,255*(1-math.easeInSine(math.clamp(-0.5+frac*6,0,1)))))
+            render.drawRect(0,0,w,h)
+        end
+        if frac >= 1 then
+            time = 0
+            state = state + 1
+            playSound("npc/scanner/scanner_nearmiss1.wav")
+        end
+        return pos, ang2, fovMult
+    end,
+    function(delta, eyepos, eyeang, statuepos, statueang)
+        time = time + delta
+        local frameLen = 0.6
+        local frac = time/frameLen
+        
+        local ang = (statueang:getQuaternion()*Angle(8,180-56,5):getQuaternion()):getEulerAngle()
+        local ang2 = (ang:getQuaternion()*Angle(-2,-7,5):getQuaternion()):getEulerAngle()
+        local pos = statuepos + Vector(-80,3*math.easeOutSine(math.clamp(-0.2+frac*2,0,1)),0):getRotated(ang)
+        local fovMult = 0.8-0.3-0.02*math.easeOutExpo(frac)
+        
+        afterRender = function()
+            render.setColor(Color(255,255,255,100*(1-math.easeInSine(math.clamp(-0.5+frac*6,0,1)))))
+            render.drawRect(0,0,w,h)
+            
+            render.setColor(Color(80,165,225,100*math.sin(math.easeInSine(math.clamp(-2+frac*4,0,1))*math.pi)))
+            render.drawRect(0,0,w,h)
+        end
+        if frac >= 1 then
+            time = 0
+            state = state + 1
+            playSound("npc/scanner/scanner_nearmiss1.wav")
+        end
+        return pos, ang2, fovMult
+    end,
+    function(delta, eyepos, eyeang, statuepos, statueang)
+        time = time + delta
+        local frameLen = 0.4
+        local frac = time/frameLen
+        
+        local ang = (statueang:getQuaternion()*Angle(8*(1-frac),180-56*(1-frac),5*(1-frac)):getQuaternion()):getEulerAngle()
+        local ang2 = (ang:getQuaternion()*Angle(-2-5*frac,-7*(1-math.easeInExpo(frac))-35*math.sin(frac*math.pi),5*(1-frac)):getQuaternion()):getEulerAngle()
+        local pos = statuepos + Vector(-80+30*math.easeInExpo(frac),3-2*frac,-1*frac):getRotated(ang)
+        local fovMult = 0.8-0.3-0.02
+        
+        afterRender = function()
+            render.setColor(Color(80,165,225,100*math.easeInSine(math.clamp(1-frac*1,0,1))))
+            render.drawRect(0,0,w,h)
+        end
+        if frac >= 1 then
+            time = frameLen
+            state = state + 1
+        end
+        return pos, ang2, fovMult
+    end,
+    function(delta, eyepos, eyeang, statuepos, statueang)
+        time = time + delta
+        local frameLen = 0.8
+        local frac = time/frameLen
+        
+        local ang = (statueang:getQuaternion()*Angle(0,180+45*math.sin(frac*math.pi*2*2.5),0):getQuaternion()):getEulerAngle()
+        local ang2 = (ang:getQuaternion()*Angle(-7,0,0):getQuaternion()):getEulerAngle()
+        local pos = statuepos + Vector(-80+30,1,-1):getRotated(ang)
+        local fovMult = 0.8-0.3
+        
+        afterRender = function()
+            render.setColor(Color(80,165,225,100*math.easeInSine(math.clamp(1-frac*1,0,1))))
+            render.drawRect(0,0,w,h)
+        end
+        if frac >= 1 then
+            time = frameLen
+            state = state + 1
+            playSound("ambient/machines/thumper_dust.wav")
+        end
+        return pos, ang2, fovMult
+    end,
+    function(delta, eyepos, eyeang, statuepos, statueang)
+        time = time + delta
+        local frameLen = 1.8
+        local frac = time/frameLen
+        
+        local ang = (statueang:getQuaternion()*Angle(10,180-45*math.easeInCubic(frac),0):getQuaternion()):getEulerAngle()
+        local ang2 = (ang:getQuaternion()*Angle(80-100*math.easeInOutSine(frac),-125*(1-math.easeOutCubic(math.clamp(frac*1.5,0,1))),15*math.easeInSine(math.clamp(frac*2,0,1))):getQuaternion()):getEulerAngle()
+        local pos = statuepos + Vector(-80+40*math.easeOutCubic(frac),0,25-30*math.easeOutSine(frac)):getRotated(ang)
+        local fovMult = 0.8-0.3
+        
+        afterRender = function()
+            render.setColor(Color(80,165,225,100*math.easeInSine(math.clamp(-2+frac*3,0,1))))
+            render.drawRect(0,0,w,h)
+        end
+        
+        viewBox:setColor(Color(255,255,255,255*(1-math.easeInSine(math.clamp(-3+frac*4,0,1)))))
+        
+        if frac >= 1 then
+            time = 0
+            state = 0
+            lookTimer = 0
+            seenAlready = true
+            timer.simple(10,function()
+                seenAlready = false
+            end)
+            chip():setNoDraw(false)
+            holoModel:setNoDraw(true)
+        end
+        return pos, ang2, fovMult
+    end,
+}
+local lastSystime = timer.systime()
+local lookingCT = 0
+hook.add("RenderScene", "", function(original_origin, original_angles, original_fov)
+    local systime = timer.systime()
+    local delta = systime-lastSystime
+    
+    local eyepos = player():getEyePos()
+    local eyeang = player():getEyeAngles()
+    
+    viewBox:setPos(eyepos)
+    viewBox:setAngles(eyeang)
+    if delta < 1/60 then return end
+    lastSystime = systime
+    
+    if state == 0 or seenAlready then
+        if not seenAlready then
+            if isValid(player()) and player():getEyeTrace().Entity == chip() then
+                if isLooking ~= true then
+                    isLooking = true
+                    lookingCT = systime
+                end
+                if systime - lookingCT >= lookTimerLength then
+                    state = 1
+                    chip():setNoDraw(true)
+                    holoModel:setNoDraw(false)
+                    playSound("npc/scanner/scanner_nearmiss1.wav")
+                end
+            else
+                isLooking = false
+                lookingCT = systime
+            end
+        end
+        return
+    end
+    
+    local statuepos = chip():getPos()
+    local statueang = chip():getAngles()
+    
+    local pos = eyepos
+    local ang = eyeang
+    local fovMult = 1
+    func = sceneTable[state]
+    if func then
+        pos, ang, fovMult = func(delta, eyepos, eyeang, statuepos, statueang)
+    end
+    
+    render.selectRenderTarget("view")
+    viewBox:setNoDraw(true)
+    
+    render.renderView({
+        origin = pos,
+        angles = ang,
+        fov = (100*0.4+baseFOV*0.6+21.25)*fovMult,
+        w = w,
+        h = h,
+        aspect = w/h,
+        drawviewmodel = false
+    })
+    viewBox:setNoDraw(false)
+    
+    if afterRender then afterRender() end
+    
+    render.selectRenderTarget()
+end)
+
+render.createRenderTarget("hideOriginalOverlay")
+hook.add("RenderOffscreen", "createOverlay", function()
+    if first then return end
+    first = true
+    render.selectRenderTarget("hideOriginalOverlay")
+    render.clear(Color(255,255,255,0))
+    
+    render.selectRenderTarget()
+    render.setChipOverlay("hideOriginalOverlay")
+    hook.remove("RenderOffscreen", "createOverlay")
+end)
