@@ -5,6 +5,7 @@ import time
 import openvr
 import websockets
 
+PORT = 8765
 TARGET_FPS = 60
 TICK_INTERVAL = 1.0 / TARGET_FPS
 METERS_TO_SOURCE = 39.3701
@@ -132,8 +133,8 @@ async def vr_handler(websocket, vr_bridge):
 async def main():
     vr_bridge = OpenVRBridge()
     try:
-        async with websockets.serve(lambda ws: vr_handler(ws, vr_bridge), "127.0.0.1", 8765):
-            print("[Python] OpenVR WebSocket Server running on ws://127.0.0.1:8765")
+        async with websockets.serve(lambda ws: vr_handler(ws, vr_bridge), "127.0.0.1", PORT):
+            print("[Python] OpenVR WebSocket Server running on 127.0.0.1:"+str(PORT))
             await asyncio.Future()
     finally:
         openvr.shutdown()
