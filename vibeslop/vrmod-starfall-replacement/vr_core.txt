@@ -1,0 +1,156 @@
+--@name Nakkitsunami/libs/vr_core.txt
+--@author Nakkitsunami
+--@client
+--@owneronly
+
+local VR = {}
+
+local port = 8765
+local lerp_speed = 60
+local heightScale = 1.5
+local isConnected = false
+
+local target = {
+    h_pos  = Vector(0, 0, 64),
+    h_ang  = Angle(0, 0, 0),
+    lh_pos = Vector(15, 12, 45),
+    lh_ang = Angle(0, 0, 0),
+    rh_pos = Vector(15, -12, 45),
+    rh_ang = Angle(0, 0, 0)
+}
+
+local smooth = {
+    h_pos = target.h_pos,
+    h_ang = target.h_ang,
+    lh_pos = target.lh_pos,
+    lh_ang = target.lh_ang,
+    rh_pos = target.rh_pos,
+    rh_ang = target.rh_ang
+}
+
+local inputs = {
+    ["left_trigger"] = false,
+    ["left_grip"] = false,
+    ["left_x"] = false,
+    ["left_y"] = false,
+    ["left_stick_btn"] = false,
+    
+    ["right_trigger"] = false,
+    ["right_grip"] = false,
+    ["right_a"] = false,
+    ["right_b"] = false,
+    ["right_stick_btn"] = false,
+    
+    ["left_stick"] = {0.0, 0.0},
+    ["right_stick"] = {0.0, 0.0}
+}
+
+local function toVec(t) return Vector(t[1], t[2], t[3]) end
+local function toAng(t) return Angle(t[1], t[2], t[3]) end
+
+if player() == owner() then
+    local ws = WebSocket("127.0.0.1", port, false)
+    
+    function ws:onConnected()
+        isConnected = true
+        print("Websocket connected")
+    end
+    
+    function ws:onMessage(msg)
+        local ok, data = pcall(json.decode, msg)
+        if not ok or type(data) ~= "table" then return end
+        
+        if data.h_pos  then target.h_pos  = toVec(data.h_pos)  end
+        if data.h_ang  then target.h_ang  = toAng(data.h_ang)  end
+        if data.lh_ang then target.lh_ang = (toAng(data.lh_ang):getQuaternion()*Angle(40,0,-90):getQuaternion()):getEulerAngle() end
+        if data.lh_pos then target.lh_pos = toVec(data.lh_pos) - target.lh_ang:getForward() * 1 - target.lh_ang:getRight() * 3 end
+        if data.rh_ang then target.rh_ang = (toAng(data.rh_ang):getQuaternion()*Angle(40,0,90):getQuaternion()):getEulerAngle() end
+        if data.rh_pos then target.rh_pos = toVec(data.rh_pos) - target.rh_ang:getForward() * 1 + target.rh_ang:getRight() * 3 end
+        
+        if data.lh_joy then inputs["left_stick"]  = data.lh_joy end
+        if data.rh_joy then inputs["right_stick"] = data.rh_joy end
+        
+        if data.lh_btn then
+            inputs["left_trigger"] = bit.band(data.lh_btn, 1) ~= 0
+            inputs["left_grip"] = bit.band(data.lh_btn, 2) ~= 0
+            inputs["left_x"] = bit.band(data.lh_btn, 4) ~= 0
+            inputs["left_y"] = bit.band(data.lh_btn, 8) ~= 0
+            inputs["left_stick_btn"] = bit.band(data.lh_btn, 16) ~= 0
+        end
+        
+        if data.rh_btn then
+            inputs["right_trigger"] = bit.band(data.rh_btn, 1) ~= 0
+            inputs["right_grip"] = bit.band(data.rh_btn, 2) ~= 0
+            inputs["right_a"] = bit.band(data.rh_btn, 4) ~= 0
+            inputs["right_b"] = bit.band(data.rh_btn, 8) ~= 0
+            inputs["right_stick_btn"] = bit.band(data.rh_btn, 16) ~= 0
+        end
+        
+        ws:write("")
+    end
+    
+    function ws:onDisconnected(reason)
+        isConnected = false
+        print("Websocket disconnected")
+    end
+    
+    hook.add("think", "vrcore_lerp_stuff", function()
+        local ft = timer.frametime()
+        local alpha = 1 - math.exp(-lerp_speed * ft)
+        
+        smooth.h_pos  = math.lerpVector(alpha, smooth.h_pos, target.h_pos)
+        smooth.h_ang  = math.lerpAngle(alpha, smooth.h_ang, target.h_ang)
+        smooth.lh_pos = math.lerpVector(alpha, smooth.lh_pos, target.lh_pos)
+        smooth.lh_ang = math.lerpAngle(alpha, smooth.lh_ang, target.lh_ang)
+        smooth.rh_pos = math.lerpVector(alpha, smooth.rh_pos, target.rh_pos)
+        smooth.rh_ang = math.lerpAngle(alpha, smooth.rh_ang, target.rh_ang)
+    end)
+    
+    ws:connect()
+end
+
+function VR.isConnected()
+    return isConnected
+end
+
+function VR.getInputState(identifier)
+    local val = inputs[identifier]
+    if type(val) == "table" then
+        return val[1], val[2]
+    end
+    return val
+end
+
+function VR.calibrateHeight()
+    local currentZ = target.h_pos.z
+    if currentZ > 5 then
+        local targetEyeZ = owner():getEyePos().z - owner():getPos().z
+        if targetEyeZ < 10 then targetEyeZ = 64 end
+        
+        heightScale = targetEyeZ / currentZ
+        print("Height calibrated | Scale: "..heightScale)
+    end
+    return heightScale
+end
+
+function VR.getHeightScale()
+    return heightScale
+end
+
+function VR.getLocalPose(part)
+    if part == "head" then
+        return smooth.h_pos * heightScale, smooth.h_ang
+    elseif part == "left_hand" then
+        return smooth.lh_pos * heightScale, smooth.lh_ang
+    elseif part == "right_hand" then
+        return smooth.rh_pos * heightScale, smooth.rh_ang
+    end
+    return Vector(), Angle()
+end
+
+function VR.getWorldPose(part, basePos, baseYaw)
+    local lPos, lAng = VR.getLocalPose(part)
+    return localToWorld(lPos, lAng, basePos, Angle(0, baseYaw, 0))
+end
+
+return VR
