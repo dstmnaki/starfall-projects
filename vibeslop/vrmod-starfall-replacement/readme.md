@@ -8,4 +8,7 @@ i don't take claim for the python code, tho the starfall side is entirely my cod
 
 you can change the port in the library file
 commands wise !c or !calibrate calibrates your height to match where the normal player's eye height should be, which i think was 62 units up, or 64
+
+also, Desktop+ can be found on steam, and steamvr obviously, i used python 3.14 and 3.12 while testing, tho 3.14 is the one i ended up using in the end
+python wise, requires openvr and websocket
 ```
