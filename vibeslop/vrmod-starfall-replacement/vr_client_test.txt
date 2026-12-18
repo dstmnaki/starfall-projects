@@ -1,0 +1,293 @@
+--@name Nakkitsunami/projects/vr_client_test.txt
+--@author Nakkitsunami
+--@shared
+--@include Nakkitsunami/libs/vr_core.txt
+
+local syncRate = 1/20
+
+if SERVER then
+    owner():setColor(Color(0, 0, 0, 0))
+    owner():setMaterial("models/effects/vol_light001")
+    
+    hook.add("Removed", "", function()
+        if isValid(owner()) then
+            owner():setColor(Color(255,255,255,255))
+            owner():setMaterial("")
+        end
+    end)
+    
+    net.receive("sendTransformsToServer", function(len, ply)
+        if ply ~= owner() then return end
+        
+        local hPos  = net.readVector()
+        local hAng  = net.readAngle()
+        local lhPos = net.readVector()
+        local lhAng = net.readAngle()
+        local rhPos = net.readVector()
+        local rhAng = net.readAngle()
+        
+        local recipients = {}
+        for _, p in ipairs(find.allPlayers()) do
+            if p ~= owner() then
+                table.insert(recipients, p)
+            end
+        end
+        
+        if #recipients > 0 then
+            net.start("sendTransformsToClient")
+            net.writeVector(hPos)
+            net.writeAngle(hAng)
+            net.writeVector(lhPos)
+            net.writeAngle(lhAng)
+            net.writeVector(rhPos)
+            net.writeAngle(rhAng)
+            net.send(recipients)
+        end
+    end)
+    
+    if hasPermission("entities.setAngles", owner()) then
+        local initialAng = owner():getEyeAngles()
+        hook.add("Think","",function()
+            owner():setAngles(initialAng)
+        end)
+    end
+    return
+end
+
+--cl
+
+local isOwner = player() == owner()
+
+local isDebugging = false
+
+local holoHead = hologram.create(Vector(), Angle(), "models/maxofs2d/camera.mdl", Vector(isOwner and 0 or 1))
+holoHead:setRenderBounds(-Vector(100), Vector(100))
+
+local holoL = hologram.create(Vector(), Angle(), "models/maxofs2d/cube_tool.mdl", Vector(0.25))
+local holoR = hologram.create(Vector(), Angle(), "models/maxofs2d/cube_tool.mdl", Vector(0.25))
+holoL:setBodygroup(1, 1)
+holoR:setBodygroup(1, 1)
+
+holoL:setRenderBounds(-Vector(50), Vector(50))
+holoR:setRenderBounds(-Vector(50), Vector(50))
+
+if not isOwner then
+    local remoteTarget = {
+        h_pos  = Vector(0, 0, 64),
+        h_ang  = Angle(),
+        lh_pos = Vector(15, 12, 45),
+        lh_ang = Angle(),
+        rh_pos = Vector(15, -12, 45),
+        rh_ang = Angle()
+    }
+    
+    local remoteSmooth = {
+        h_pos  = remoteTarget.h_pos,
+        h_ang  = Angle(),
+        lh_pos = remoteTarget.lh_pos,
+        lh_ang = Angle(),
+        rh_pos = remoteTarget.rh_pos,
+        rh_ang = Angle()
+    }
+    
+    net.receive("sendTransformsToClient", function()
+        remoteTarget.h_pos  = net.readVector()
+        remoteTarget.h_ang  = net.readAngle()
+        remoteTarget.lh_pos = net.readVector()
+        remoteTarget.lh_ang = net.readAngle()
+        remoteTarget.rh_pos = net.readVector()
+        remoteTarget.rh_ang = net.readAngle()
+    end)
+    
+    hook.add("think", "cl", function()
+        if not isValid(owner()) then return end
+        
+        local ft = timer.frametime()
+        local alpha = 1 - math.exp(-20 * ft)
+        
+        remoteSmooth.h_pos  = math.lerpVector(alpha, remoteSmooth.h_pos, remoteTarget.h_pos)
+        remoteSmooth.h_ang  = math.lerpAngle(alpha, remoteSmooth.h_ang, remoteTarget.h_ang)
+        remoteSmooth.lh_pos = math.lerpVector(alpha, remoteSmooth.lh_pos, remoteTarget.lh_pos)
+        remoteSmooth.lh_ang = math.lerpAngle(alpha, remoteSmooth.lh_ang, remoteTarget.lh_ang)
+        remoteSmooth.rh_pos = math.lerpVector(alpha, remoteSmooth.rh_pos, remoteTarget.rh_pos)
+        remoteSmooth.rh_ang = math.lerpAngle(alpha, remoteSmooth.rh_ang, remoteTarget.rh_ang)
+        
+        local basePos = owner():getPos()
+        local baseAng = Angle(0, 0, 0)
+        
+        local wHeadPos, wHeadAng = localToWorld(remoteSmooth.h_pos, remoteSmooth.h_ang, basePos, baseAng)
+        local wLHPos, wLHAng = localToWorld(remoteSmooth.lh_pos, remoteSmooth.lh_ang, basePos, baseAng)
+        local wRHPos, wRHAng = localToWorld(remoteSmooth.rh_pos, remoteSmooth.rh_ang, basePos, baseAng)
+        
+        if isValid(holoHead) then
+            holoHead:setPos(wHeadPos)
+            holoHead:setAngles(math.nlerpQuaternion(holoHead:getQuaternion(), wHeadAng:getQuaternion(), 0.3 * alpha):getEulerAngle())
+        end
+        holoL:setPos(wLHPos)
+        holoL:setAngles(wLHAng)
+        holoR:setPos(wRHPos)
+        holoR:setAngles(wRHAng)
+    end)
+    
+    return
+end
+
+--oo
+
+print("Run alias \"voiceon\" \"+voicerecord\"; alias \"voiceoff\" \"-voicerecord\" in console if you didn't already")
+
+local VR = require("Nakkitsunami/libs/vr_core.txt")
+
+local previousWep = owner():getActiveWeapon()
+previousWepClass = previousWep:getClass()
+
+if not isDebugging then
+    concmd("pp_stereoscopy 1; pp_stereoscopy_size 0; gm_giveswep none")
+    
+    enableHud(owner(), true)
+    
+    timer.simple(0.25,function()
+        local wep = owner():getWeapon("none")
+        if isValid(wep) then
+            input.selectWeapon(wep)
+        end
+    end)
+end
+
+local TURN_SPEED = 120
+local DEADZONE   = 0.25
+local baseYaw    = isDebugging and 0 or owner():getAngles().y
+
+local moveState = {
+    forward = false,
+    back = false,
+    moveright = false,
+    moveleft = false,
+    jump = false,
+    duck = false
+}
+
+local function setMoveCommand(cmdName, active)
+    if moveState[cmdName] ~= active then
+        moveState[cmdName] = active
+        local cmd = (active and "+" or "-")..cmdName
+        concmd(cmd)
+    end
+end
+
+local function releaseAllMovement()
+    for cmdName, isActive in pairs(moveState) do
+        if isActive then
+            concmd("-"..cmdName)
+            moveState[cmdName] = false
+        end
+    end
+    concmd("pp_stereoscopy 0")
+    local previousWep = owner():getWeapon(previousWepClass)
+    if isValid(previousWep) then
+        input.selectWeapon(previousWep)
+    end
+    concmd("voiceoff")
+end
+
+hook.add("Removed", "", releaseAllMovement)
+
+hook.add("PlayerChat", "", function(ply, text)
+    if ply == owner() and (text:lower() == "!calibrate" or text:lower() == "!c") then
+        VR.calibrateHeight()
+    end
+end)
+
+local worldHeadPos, worldHeadAng = owner():getEyePos(), owner():getEyeAngles()
+local nextNetSync = 0
+
+local down = {}
+
+hook.add("think", "cl_oo", function()
+    local ft  = timer.frametime()
+    local now = timer.curtime()
+    
+    if VR.getInputState("right_b") then
+        if down["right_b"] ~= true then
+            down["right_b"] = true 
+            concmd("voiceon")
+        end
+    else
+        if down["right_b"] ~= false then
+            down["right_b"] = false 
+            concmd("voiceoff")
+        end
+    end
+    
+    local turnX = VR.getInputState("right_stick")
+    if math.abs(turnX) > DEADZONE then
+        baseYaw = math.normalizeAngle(baseYaw - (turnX * TURN_SPEED * ft))
+    end
+    
+    local basePos = owner():getPos()
+    worldHeadPos, worldHeadAng = VR.getWorldPose("head", basePos, baseYaw)
+    local worldLHPos, worldLHAng = VR.getWorldPose("left_hand", basePos, baseYaw)
+    local worldRHPos, worldRHAng = VR.getWorldPose("right_hand", basePos, baseYaw)
+    
+    holoL:setPos(worldLHPos)
+    holoL:setAngles(worldLHAng)
+    holoR:setPos(worldRHPos)
+    holoR:setAngles(worldRHAng)
+    
+    if now >= nextNetSync then
+        nextNetSync = now + syncRate
+        
+        local playspaceAng = Angle(0, baseYaw, 0)
+        local lHPos, lHAng = VR.getLocalPose("head")
+        local lLHPos, lLHAng = VR.getLocalPose("left_hand")
+        local lRHPos, lRHAng = VR.getLocalPose("right_hand")
+        
+        local netHPos, netHAng = localToWorld(lHPos, lHAng, Vector(), playspaceAng)
+        local netLHPos, netLHAng = localToWorld(lLHPos, lLHAng, Vector(), playspaceAng)
+        local netRHPos, netRHAng = localToWorld(lRHPos, lRHAng, Vector(), playspaceAng)
+        
+        net.start("sendTransformsToServer")
+        net.writeVector(netHPos)
+        net.writeAngle(netHAng)
+        net.writeVector(netLHPos)
+        net.writeAngle(netLHAng)
+        net.writeVector(netRHPos)
+        net.writeAngle(netRHAng)
+        net.send()
+    end
+    
+    if owner():inVehicle() then
+        releaseAllMovement()
+        return
+    end
+    
+    local joyX, joyY = VR.getInputState("left_stick")
+    if math.abs(joyX) < DEADZONE and math.abs(joyY) < DEADZONE then
+        setMoveCommand("forward", false)
+        setMoveCommand("back", false)
+        setMoveCommand("moveright", false)
+        setMoveCommand("moveleft", false)
+    else
+        local relYawRad = -math.rad(math.normalizeAngle(worldHeadAng.y - owner():getEyeAngles().y))
+        local localForward = joyY * math.cos(relYawRad) - joyX * math.sin(relYawRad)
+        local localRight   = joyY * math.sin(relYawRad) + joyX * math.cos(relYawRad)
+        
+        setMoveCommand("forward", localForward > DEADZONE)
+        setMoveCommand("back", localForward < -DEADZONE)
+        setMoveCommand("moveright", localRight > DEADZONE)
+        setMoveCommand("moveleft", localRight < -DEADZONE)
+    end
+    
+    setMoveCommand("jump", VR.getInputState("right_a"))
+    setMoveCommand("duck", VR.getInputState("left_x"))
+end)
+
+hook.add("calcview", "", function(pos, ang, fov, znear, zfar)
+    return {
+        origin = worldHeadPos,
+        angles = worldHeadAng,
+        fov = fov,
+        drawviewer = false,
+        drawviewmodel = false
+    }
+end)
