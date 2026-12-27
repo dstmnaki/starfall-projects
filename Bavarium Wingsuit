@@ -229,7 +229,8 @@ if SERVER then
                 end
                 local vel = math.clamp(-0.1+chip():getVelocity():getLength()/3000,0,1)
                 wind:setPitch(60+140*vel)
-                wind:setVolume(vel)
+                wind:setVolume(vel*0.5)
+                snd:setVolume(0.2)
             end
             
             local aim_ang = owner():getEyeAngles()+Angle((W-S) * 45, 0, 0):rotateAroundAxis(Vector(1,0,0),chip():getAngles().r) + Angle(0,(A-D) * 45,0)
