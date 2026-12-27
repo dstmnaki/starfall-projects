@@ -363,6 +363,7 @@ else
             print("WASD to offset angle")
             print("Shift to boost")
             print("E to exit")
+            print("Mouse 2 to zoom")
         end
     end
     
