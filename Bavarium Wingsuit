@@ -28,9 +28,9 @@ if SERVER then
     seat:setColor(Color(255,255,255,0))
     owner():setMaterial("")
     
-    snd = sound.create(chip(), "^thrusters/Rocket04.wav", false)
+    snd = sound.create(chip(), "^thrusters/Rocket04.wav", true)
     printConsole(snd and "Boost sound created successfully" or "Failed to create boost sound")
-    wind = sound.create(chip(), "ambient/levels/canals/windmill_wind_loop1.wav", false)
+    wind = sound.create(chip(), "ambient/levels/canals/windmill_wind_loop1.wav", true)
     printConsole(wind and "Wind sound created successfully" or "Failed to create wind sound")
     
     local ragdoll_ent = nil
@@ -115,6 +115,7 @@ if SERVER then
         end)
         chip():enableMotion(false)]]
     end
+    local wasOnGround = false
     local store_vel = Vector()
     timer.create("int",1/25,0,function()
         local W = (owner():keyDown(IN_KEY.FORWARD) and not ragdoll_view) and 1 or 0
@@ -131,12 +132,12 @@ if SERVER then
                 R_Toggle = true
                 if owner():inVehicle() == false and owner():getVehicle() != seat then
                     timer.create("activate",owner():isOnGround() and 1 or 0,1,function()
-                        phys_obj:enableMotion(true)
                         if owner():isOnGround() then
                             local yaw = owner():getEyeAngles().y
                             chip():setPos(owner():getPos()+Vector(0,0,45))
                             chip():setAngles(Angle(-45,yaw,0))
-                            phys_obj:applyForceCenter(chip():getForward() * 2000 * mass)
+                            
+                            wasOnGround = true
                             
                             if snd and snd != nil then
                                 snd:play()
@@ -145,16 +146,29 @@ if SERVER then
                                 end)
                             end
                         else
+                            wasOnGround = false
                             chip():setPos(owner():getPos())
                             chip():setAngles(owner():getVelocity():getAngle())
-                            phys_obj:applyForceCenter(chip():getForward() * owner():getVelocity():getLength() * mass)
                         end
                         
-                        
+                        timer.simple(0.1,function()
+                            phys_obj:enableMotion(true)
+                            seat:use(USE_ON, 0)
+                            
+                            if wasOnGround then
+                                local yaw = owner():getEyeAngles().y
+                                chip():setPos(owner():getPos()+Vector(0,0,45))
+                                chip():setAngles(Angle(-45,yaw,0))
+                                phys_obj:applyForceCenter(chip():getForward() * 2000 * mass)
+                            else
+                                chip():setPos(owner():getPos())
+                                chip():setAngles(owner():getVelocity():getAngle())
+                                phys_obj:applyForceCenter(chip():getForward() * owner():getVelocity():getLength() * mass)
+                            end
+                        end)
                         if wind and wind != nil then
                             wind:play()
                         end
-                        seat:use(USE_ON, 0)
                         owner():setMaterial("null")
                         first_time_used = true
                     end)
@@ -177,9 +191,7 @@ if SERVER then
             end
         end
         if owner():inVehicle() and owner():getVehicle() == seat then
-            
             local cur_speed = chip():getLocalVelocity().x
-            
             if (cur_speed - last_speed_x)/53 < -50 then
                 kill_ply(store_vel)
             end
@@ -237,7 +249,7 @@ if SERVER then
             local right   = chip():getRight()
             local up      = chip():getUp()
             
-            local _boost = boost_button and (6000-speed)*1.5 or 0
+            local _boost = boost_button and (6000*25-speed)*0.05 or 0
             
             local forward_force = forward * _boost
             
@@ -252,7 +264,7 @@ if SERVER then
                 -local_vel.z * (1 - pitch_mult)*(1-pitch_mult*0.5)
             )
             
-            local world_damping = chip():localToWorld((damping*(1 + _boost/6000*0.5) / (1 + x_mult * (1 - pitch_mult)))) - chip():getPos()
+            local world_damping = chip():localToWorld((damping*(1 + _boost/(6000*25)*0.5) / (1 + x_mult * (1 - pitch_mult)))) - chip():getPos()
             
             local gravity = Vector(0,0,-1200 * math.clamp((1 - 1.5*(1 - pitch_mult)*x_mult),0,1))
             
@@ -693,16 +705,15 @@ else
                     
                     local boost_button = transition_to_flight == 1 and owner():keyDown(IN_KEY.SPEED) or false
                     
-                    _boost = _boost + (boost_button and 0.1 or -0.1)*0.1*frame_time
+                    _boost = _boost + (boost_button and 0.1 or -0.1)*0.05*frame_time
                     _boost = math.clamp(_boost,0,transition_to_flight)
                     
                     activate_delta = math.easeOutSine(math.clamp(timer.curtime() - activate_ct,0,1))
                     
                     local ease_activate_anim = math.easeInOutSine(math.clamp(math.sin(math.rad(activate_delta*180))*1.5,0,1))
                     
-                    if timer.curtime() - CT2 > (0.025 + 1*(1-(cpuMax()-cpuAverage())/cpuMax())) and cpuAverage()*1.1 < cpuMax() then
+                    if timer.curtime() - CT2 > 1/15 and cpuUsed() < cpuMax() * 0.75 and (render.getEyePos() - chip():getPos()):getLength() < 5000 then
                         local delta = timer.curtime()-CT
-                        
                         
                         if owner():inVehicle() then
                             if is_in_seat != true then
@@ -1013,11 +1024,15 @@ else
     
     if player() == owner() then
         enableHud(owner(), true)
-        
+        local zoom = 0
         local angle_lerp = owner():getEyeAngles()
+        hook.add("AdjustMouseSensitivity", "", function(defaultSensitivity, localFOV, defaultFOV)
+            return 1-0.7*zoom
+        end)
         
         hook.add("CalcView", "", function(pos, ang, fov, znear, zfar)
-            if ragdoll_ent and ragdoll_ent != nil and ragdoll_ent:isValid() then
+            local ft = timer.frametime()
+            if isValid(ragdoll_ent) then
                 if ragdoll_view then
                     return {
                         origin = ragdoll_ent:getPos() - owner():getEyeAngles():getForward() * 100,
@@ -1026,20 +1041,22 @@ else
                     }
                 end
             end
-            if (not ragdoll_view) and seat and seat != nil and seat:isValid() and player_ent and player_ent != nil and player_ent:isValid() then
+            if (not ragdoll_view) and isValid(seat) and isValid(player_ent) then
                 if owner():inVehicle() and owner():getVehicle() == seat then
+                    zoom = math.approach(zoom,owner():keyDown(IN_KEY.ATTACK2) and 1 or 0, 4 * ft)
                     local is_boosting_mult = math.easeInOutSine(math.sin(math.rad(_boost*90)))
                     local angle_in = owner():getEyeAngles()+offset_angle_normalized*0.5
                     angle_in.r = chip():getAngles().r*0.25-offset_angle_normalized.y*0.5
-                    angle_lerp = math.slerpQuaternion(angle_lerp:getQuaternion(), angle_in:getQuaternion(), 0.025):getEulerAngle()
+                    angle_lerp = math.slerpQuaternion(angle_lerp:getQuaternion(), angle_in:getQuaternion(), 2.5 * ft):getEulerAngle()
                     local pos_in = player_ent:localToWorld(Vector(35*offset_angle_normalized.p/45,35*offset_angle_normalized.y/45,0)+Vector(-25,0,60-80*activate_delta))+(4+math.sin(math.rad(timer.curtime()*128)))*Vector(math.sin(math.rad(timer.curtime()*360+math.sin(math.rad(timer.curtime()*263)))),math.cos(math.rad(timer.curtime()*360+math.sin(math.rad(timer.curtime()*118.7)))),0)*0.25+Vector(20*is_boosting_mult-55*activate_delta,0,0):getRotated(angle_lerp)
                     return {
                         origin = pos_in,
                         angles = angle_lerp,
-                        fov = 25+75*activate_delta+25*is_boosting_mult
+                        fov = (25+75*activate_delta+40*math.easeInSine(is_boosting_mult))*math.easeInOutSine(1-zoom)+45*math.easeInOutSine(zoom)
                     }
                 else
                     angle_lerp = owner():getEyeAngles()
+                    zoom = 0
                 end
             end
         end)
