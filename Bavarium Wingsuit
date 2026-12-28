@@ -235,7 +235,8 @@ if SERVER then
             
             local aim_ang = owner():getEyeAngles()+Angle((W-S) * 45, 0, 0):rotateAroundAxis(Vector(1,0,0),chip():getAngles().r) + Angle(0,(A-D) * 45,0)
             aim_ang.r = math.clamp((ang_in.y-aim_ang.y)*10 + 90*(D-A),-45,45)
-            ang_in = math.slerpQuaternion(ang_in:getQuaternion(),aim_ang:getQuaternion(),0.2):getEulerAngle()
+            local ft = timer.frametime()
+            ang_in = math.slerpQuaternion(ang_in:getQuaternion(),aim_ang:getQuaternion(),owner():keyDown(IN_KEY.ATTACK) and 0 or 8 * ft):getEulerAngle()
             
             local vel  = phys_obj:getVelocity()
             local speed = vel:getLength()
@@ -364,6 +365,7 @@ else
             print("WASD to offset angle")
             print("Shift to boost")
             print("E to exit")
+            print("Mouse 1 to freelook")
             print("Mouse 2 to zoom")
         end
     end
@@ -511,6 +513,7 @@ else
         end
     end
     hook.add("think","main",function()
+        local ft = timer.frametime()
         if owner() and owner() != nil and owner():isValid() and owner():getHealth() > 0 then
             local frame_time = timer.frametime()*100
             W = W + (owner():keyDown(IN_KEY.FORWARD) and 1 or -1)*0.01*frame_time
@@ -755,7 +758,7 @@ else
                         local boost = math.easeInOutSine(speed)
                         local aim_ang = owner():getEyeAngles()+Angle(45*(W-S),45*(A-D),0)
                         aim_ang.r = math.clamp((ang_in.y-aim_ang.y)*5+(D-A)*90,-45,45)
-                        ang_in = math.slerpQuaternion(ang_in:getQuaternion(),aim_ang:getQuaternion(),0.15):getEulerAngle()+Angle(math.sin(math.rad(timer.curtime()*(360+360*speed)+math.sin(math.rad(timer.curtime()*263)))),math.cos(math.rad(timer.curtime()*(360+360*speed)+math.sin(math.rad(timer.curtime()*118.7)))),0)*0.25
+                        ang_in = math.slerpQuaternion(ang_in:getQuaternion(),aim_ang:getQuaternion(),owner():keyDown(IN_KEY.ATTACK) and 0 or 7 * ft):getEulerAngle()+Angle(math.sin(math.rad(timer.curtime()*(360+360*speed)+math.sin(math.rad(timer.curtime()*263)))),math.cos(math.rad(timer.curtime()*(360+360*speed)+math.sin(math.rad(timer.curtime()*118.7)))),0)*0.25
                         local cam_parent = chip()
                         
                         
