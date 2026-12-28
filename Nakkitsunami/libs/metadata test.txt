@@ -1,0 +1,19 @@
+--@name metadata test
+--@author Nakkitsunami
+--@shared
+--@include Nakkitsunami/libs/metatable.txt
+require("Nakkitsunami/libs/metatable.txt")
+
+if SERVER then
+    local metadata = {
+        ["example type"] = "example value",
+        ["type 2"] = "value 2",
+        ["hello"] = "world"
+    }
+    
+    chip():setMetadata(metadata)
+else
+    local metadata = chip():getMetadata()
+    
+    printTable(metadata)
+end
