@@ -117,11 +117,21 @@ if SERVER then
     end
     local wasOnGround = false
     local store_vel = Vector()
+    local W2 = 0
+    local S2 = 0
+    local A2 = 0
+    local D2 = 0
+    
     timer.create("int",1/25,0,function()
-        local W = (owner():keyDown(IN_KEY.FORWARD) and not ragdoll_view) and 1 or 0
-        local S = (owner():keyDown(IN_KEY.BACK) and not ragdoll_view) and 1 or 0
-        local A = (owner():keyDown(IN_KEY.MOVELEFT) and not ragdoll_view) and 1 or 0
-        local D = (owner():keyDown(IN_KEY.MOVERIGHT) and not ragdoll_view) and 1 or 0
+        W2 = math.approach(W2,(owner():keyDown(IN_KEY.FORWARD) and not ragdoll_view) and 1 or 0,0.5 * 1/25)
+        S2 = math.approach(S2,(owner():keyDown(IN_KEY.BACK) and not ragdoll_view) and 1 or 0,0.5 * 1/25)
+        A2 = math.approach(A2,(owner():keyDown(IN_KEY.MOVELEFT) and not ragdoll_view) and 1 or 0,0.5 * 1/25)
+        D2 = math.approach(D2,(owner():keyDown(IN_KEY.MOVERIGHT) and not ragdoll_view) and 1 or 0,0.5 * 1/25)
+        
+        local W = math.easeInOutSine(W2)
+        local S = math.easeInOutSine(S2)
+        local A = math.easeInOutSine(A2)
+        local D = math.easeInOutSine(D2)
         
         local R = owner():keyDown(IN_KEY.RELOAD) and not ragdoll_view
         
@@ -492,10 +502,10 @@ else
     ]]
     local ang_in = chip():getAngles()
     local _boost = 0
-    local W = 0
-    local S = 0
-    local A = 0
-    local D = 0
+    local W2 = 0
+    local S2 = 0
+    local A2 = 0
+    local D2 = 0
     
     local activate_ct = 0
     local activate_delta = 0
@@ -512,21 +522,20 @@ else
             v:setNoDraw(bool)
         end
     end
+    
     hook.add("think","main",function()
         local ft = timer.frametime()
         if owner() and owner() != nil and owner():isValid() and owner():getHealth() > 0 then
-            local frame_time = timer.frametime()*100
-            W = W + (owner():keyDown(IN_KEY.FORWARD) and 1 or -1)*0.01*frame_time
-            W = math.clamp(W,0,1)
+            local frame_time = ft*100
+            W2 = math.approach(W2,(owner():keyDown(IN_KEY.FORWARD) and not ragdoll_view) and 1 or 0,0.5 * ft)
+            S2 = math.approach(S2,(owner():keyDown(IN_KEY.BACK) and not ragdoll_view) and 1 or 0,0.5 * ft)
+            A2 = math.approach(A2,(owner():keyDown(IN_KEY.MOVELEFT) and not ragdoll_view) and 1 or 0,0.5 * ft)
+            D2 = math.approach(D2,(owner():keyDown(IN_KEY.MOVERIGHT) and not ragdoll_view) and 1 or 0,0.5 * ft)
             
-            S = S + (owner():keyDown(IN_KEY.BACK) and 1 or -1)*0.01*frame_time
-            S = math.clamp(S,0,1)
-            
-            A = A + (owner():keyDown(IN_KEY.MOVELEFT) and 1 or -1)*0.01*frame_time
-            A = math.clamp(A,0,1)
-            
-            D = D + (owner():keyDown(IN_KEY.MOVERIGHT) and 1 or -1)*0.01*frame_time
-            D = math.clamp(D,0,1)
+            local W = math.easeInOutSine(W2)
+            local S = math.easeInOutSine(S2)
+            local A = math.easeInOutSine(A2)
+            local D = math.easeInOutSine(D2)
             
             local in_vec = Vector(W - S, A - D, 0)
             
