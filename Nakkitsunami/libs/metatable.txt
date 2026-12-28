@@ -1,0 +1,58 @@
+--@name Nakkitsunami/libs/metatable.txt
+--@author Nakkitsunami
+--@shared
+
+local ENT = getMethods("Entity")
+if SERVER then
+    function ENT:setMetadata(data)
+        if not isValid(self) then return end
+        
+        local metadataEnt = self.metadataEnt or hologram.create(self:getPos(), Angle(), "models/props_combine/breenbust.mdl", Vector())
+        
+        if not isValid(metadataEnt) then return end
+        metadataEnt:setParent(self)
+        
+        local metadata = "sf_metatable"
+        for key, value in pairs(data) do
+            
+            metadata = metadata..";"..key..":"..value
+        end
+        metadataEnt:setMaterial(metadata)
+    end
+else
+    local function parseMetadata(str)
+        local header = str:sub(1,12)
+        if header ~= "sf_metatable" then return end
+        str = string.replace(str, header..";", "")
+        
+        local chunks = string.explode(";", str)
+        
+        local metadata = {}
+        for _, chunk in pairs(chunks) do
+            local values = string.explode(":", chunk)
+            local key = values[1]
+            local value = values[2]
+            metadata[key] = value
+        end
+        return metadata
+    end
+    function ENT:getMetadata()
+        local metadataEnt = find.all(function(ent)
+            if ent:getClass() ~= "starfall_hologram" then
+                return false
+            end
+            if ent:getModel() ~= "models/props_combine/breenbust.mdl" then
+                return false
+            end
+            if ent:getParent() ~= self then
+                return false
+            end
+            if ent:getMaterial():sub(1,12) ~= "sf_metatable" then
+                return false
+            end
+            return true
+        end)[1]
+        if not isValid(metadataEnt) then return end
+        return parseMetadata(metadataEnt:getMaterial())
+    end
+end
